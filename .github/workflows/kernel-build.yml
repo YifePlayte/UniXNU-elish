@@ -1,0 +1,63 @@
+name: Kernel build (ARM64 Linux via iDroid Xcode)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kernel:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - name: Checkout device repository
+        uses: actions/checkout@v4
+        with:
+          path: device
+
+      - name: Checkout pinned UniXNU core
+        uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: e7bddb9a7eecdcf81f36da9fa38bd9d4d3f155c2
+          path: UniXNU
+          submodules: recursive
+
+      - name: Apply elish core build-support patch
+        run: git -C UniXNU apply device/patches/unixnu-build-support.patch
+
+      - name: Build XNU kernel inside headless macOS guest
+        id: guest
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@v1
+        with:
+          timeout: "3000"
+          command: |
+            set -euo pipefail
+            export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+            cd /work/workspace/UniXNU
+            echo "=== host ==="; uname -a; sw_vers; xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version; python3 --version
+            ./unixnu defconfig elish_defconfig -D /work/workspace/device
+            ./unixnu ipsw info -D /work/workspace/device
+            ./unixnu ipsw fetch -D /work/workspace/device
+            ./unixnu tree -D /work/workspace/device
+            ./unixnu build kernel -D /work/workspace/device -j 8
+            ls -l /work/workspace/UniXNU/out/elish/ipados-17.7.11-21H461/elish/kernel/
+
+      - name: Upload kernel build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: elish-kernel-build
+          retention-days: 1
+          if-no-files-found: warn
+          path: |
+            UniXNU/out/elish/ipados-17.7.11-21H461/elish/kernel/kernel.macho
+            UniXNU/out/elish/ipados-17.7.11-21H461/elish/kernel/kernel.json
+            UniXNU/out/elish/ipados-17.7.11-21H461/elish/logs/*.log
+
+      - name: Unmount guest workspace
+        if: always() && steps.guest.outputs.cleanup != ''
+        env:
+          CLEANUP: ${{ steps.guest.outputs.cleanup }}
+        run: bash "$CLEANUP"
