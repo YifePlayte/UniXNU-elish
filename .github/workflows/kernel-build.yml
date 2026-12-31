@@ -25,7 +25,7 @@ jobs:
           submodules: recursive
 
       - name: Apply elish core build-support patch
-        run: git -C UniXNU apply device/patches/unixnu-build-support.patch
+        run: git -C UniXNU apply "$GITHUB_WORKSPACE/device/patches/unixnu-build-support.patch"
 
       - name: Build XNU kernel inside headless macOS guest
         id: guest
