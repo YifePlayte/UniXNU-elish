@@ -34,6 +34,10 @@ CONFIG_XNU_OWNER_ROOT_TRUST=y
 CONFIG_XNU_OWNER_CACHE_MOUNT=y
 CONFIG_XNU_OWNER_CACHE_STARTUP=y
 CONFIG_XNU_OWNER_UNION_SYSTEMOS=y
+CONFIG_XNU_OWNER_BOOT_MANIFEST=y
+CONFIG_XNU_OWNER_DATA_MOUNT=y
+CONFIG_XNU_OWNER_DATA_VOLUME_UUID="7BC32E75-BFB6-4C74-951A-4CA8E0E60791"
+CONFIG_XNU_OWNER_ROOT_VOLUME_UUID="04769D26-2CA0-4825-B443-E2E5F88300F2"
 CONFIG_XNU_OWNER_CACHE_VOLUME_UUID="8846FE78-2910-4297-AF97-D59BB6F8FC16"
 CONFIG_XNU_NATIVE_ARCH_TIMER=y
 CONFIG_XNU_NATIVE_PAN=y
@@ -41,8 +45,9 @@ CONFIG_XNU_SHENG_PMGR=y
 
 CONFIG_XNU_CRYPTO_BOOTSTRAP="prelinked"
 # 被裁掉组件的探针需要 no-op 钩子（scripts/build-link-stubs.py，通用）。
-CONFIG_XNU_EXTRA_LD_ARCHIVES="{tree}/build/link-stubs/libLinkStubs.a -Wl,-force_load,{tree}/build/elish-ufs/libElishUfs.a -Wl,-force_load,{tree}/build/ram-block/libRamBlock.a {tree}/build/elish-touch/libElishTouch.a"
+CONFIG_XNU_EXTRA_LD_ARCHIVES="{tree}/build/link-stubs/libLinkStubs.a -Wl,-force_load,{tree}/build/elish-ufs/libElishUfs.a -Wl,-force_load,{tree}/build/ram-block/libRamBlock.a {tree}/build/elish-touch/libElishTouch.a {tree}/build/elish-touch-hid/libElishTouchHid.a"
 CONFIG_XNU_NATIVE_MOBILE_DISPLAY=n
+CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y
 CONFIG_XNU_ARMVIRT_PLATFORM=n
 
 # 归档构建器必须显式打开：kernel.py 的 build_archives() 在没有 XNU_BUILD_ARCHIVES 时直接 return，

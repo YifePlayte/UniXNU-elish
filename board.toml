@@ -128,13 +128,12 @@ dram_size = "0x180000000"
 # Automatically start the only XNU entry after the UEFI menu countdown.
 timeout = 3
 boot_menu_theme = "oc-like"
-title = "elish：4 KiB XNU 到 panic 屏（阶段 1）"
+title = "elish: 4 KiB XNU to panic screen (stage 1)"
 # DarwinBoot uses the live UEFI map to select usable memory and emits excluded ranges
 # for the XNU owner. The HOB screenshots are partial evidence, not the final UEFI map.
 skip_setup_tool = "scripts/seed-data-skip-setup.py"
 panic_screen = true
 kernel_args = [
-  "-v",
   "serial=3",
   "debug=0x14e",
   "kt_fixed_zones=120",

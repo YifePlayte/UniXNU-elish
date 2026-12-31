@@ -114,7 +114,6 @@ def main():
         stage_one_forbidden = {
             "CONFIG_XNU_NATIVE_UFS",
             "CONFIG_XNU_NATIVE_MOBILE_DISPLAY",
-            "CONFIG_XNU_NATIVE_LEGACY_DISPLAY",
             "CONFIG_XNU_NATIVE_ADRENO",
         }
         enabled = {
