@@ -17,7 +17,7 @@
 | UniXNU 核心 | `https://github.com/UniXNU/UniXNU` | `e7bddb9a7eecdcf81f36da9fa38bd9d4d3f155c2` + `patches/unixnu-build-support.patch` |
 | SM8250 common | `https://github.com/FFT-infra/UniXNU-sm8250-common` | `166235ec2480ff0992627b7aafa15c65ce6b4efa` |
 | UEFI 基座 | `https://github.com/UniXNU/uefi-sheng` | `66421cb7bb5694843aec8de1ca3d1de4c20cca38` |
-| UEFI elish overlay | `crystalWinter666/uefi-elish` | `1ea5604005d1a13930404b1270eaafb197218929`（仅 `elishPkg`/`elish.toml`） |
+| UEFI elish overlay | `https://github.com/YifePlayte/uefi-elish`（源自 `crystalWinter666/uefi-elish@1ea56040`） | `34a22a63cb1008de84d8cb36e61d1eeb8e4eb46d` |
 
 ## 本地构建（Linux）
 

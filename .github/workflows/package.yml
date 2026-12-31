@@ -36,8 +36,8 @@ jobs:
           submodules: recursive
       - uses: actions/checkout@v4
         with:
-          repository: crystalWinter666/uefi-elish
-          ref: 1ea5604005d1a13930404b1270eaafb197218929
+          repository: YifePlayte/uefi-elish
+          ref: 34a22a63cb1008de84d8cb36e61d1eeb8e4eb46d
           path: uefi-elish
           submodules: recursive   # the firmware volume builds from the checkout's submodules
       - name: elish build support
