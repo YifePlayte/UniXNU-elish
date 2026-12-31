@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: YifePlayte/uefi-elish
-          ref: 34a22a63cb1008de84d8cb36e61d1eeb8e4eb46d
+          ref: fc40b8b9344eb1dc105d717adf51a02ae0a97aa8
           path: uefi-elish
           submodules: recursive   # the firmware volume builds from the checkout's submodules
       - name: elish build support
@@ -45,6 +45,7 @@ jobs:
           git -C UniXNU apply "$GITHUB_WORKSPACE/device/patches/unixnu-build-support.patch"
           git -C UniXNU apply "$GITHUB_WORKSPACE/device/patches/unixnu-fat-initrd.patch"
           git -C UniXNU/drivers/DarwinBoot apply "$GITHUB_WORKSPACE/device/patches/darwinboot-fat-initrd.patch"
+          git -C UniXNU/drivers/DarwinBoot apply "$GITHUB_WORKSPACE/device/patches/darwinboot-pages.patch"
       - name: tools
         run: |
           brew install dtc llvm lld cmake mtools blacktop/tap/ipsw

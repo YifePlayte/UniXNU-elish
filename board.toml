@@ -100,6 +100,8 @@ ELISH_MEMORY_MAP_PROBE = "FALSE"
 ELISH_LOADER_PROBE = "FALSE"
 # DEBUG firmware captures logs in the Android ramoops console.
 ELISH_RAMOOPS_LOG = "TRUE"
+# SEC qualifies and retains the two inherited UFS SMMU routes for the XNU root path.
+ELISH_UFS_HANDOFF_PROBE = "TRUE"
 MEMORY_PROTECTION = "TRUE"
 SHIP_MODE = "FALSE"
 BUILDID_STRING = "elish-research"

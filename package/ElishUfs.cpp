@@ -42,9 +42,9 @@ constexpr uint32_t kHostBase = 0x01d84000;
 constexpr uint32_t kGccUfsBase = 0x00177000;
 constexpr uint32_t kSmmuBase = 0x15000000;
 constexpr uint32_t kBlockBytes = 4096;
-constexpr uint32_t kLastLba = 61880319;
-constexpr uint32_t kUserdataLba = 6619136;
-constexpr uint32_t kUserdataLast = 61870314;
+constexpr uint32_t kLastLba = 30640127;       // Target 128 GiB unit: 30,640,128 x 4 KiB LBAs
+constexpr uint32_t kUserdataLba = 2686976;    // Target GPT userdata first LBA
+constexpr uint32_t kUserdataLast = 30640122;  // Target GPT userdata last LBA
 constexpr uint32_t kPublishedBlockBytes = 512;
 constexpr uint32_t kMaxRead = 5;
 constexpr uint32_t kDmaBytes = (2 + kMaxRead) * kBlockBytes;
@@ -66,22 +66,22 @@ constexpr uint32_t kInterruptStatus = 0x20;
 constexpr uint32_t kContext2 = 0x82000;
 constexpr uint32_t kContext3 = 0x83000;
 constexpr uint32_t kSmmuControl = 0x00230406;
-// Run36 SEC and run44 XNU differ from run40 by MemAttr[2] only.
-// IHI 0062D.b §9.6.3: MTCFG (bit 20) is clear in both states.
-constexpr uint32_t kSmmuControlVariable = 1U << 18;
+// IHI 0062D.b §9.6.3: MemAttr[19:16] resets UNKNOWN and is ignored when MTCFG
+// (bit 20) is clear; observed values include 0x00230406, 0x00270406 and 0x002f0406.
+constexpr uint32_t kSmmuControlVariable = 0x000F0000U;
 
 // Native 4 KiB LBA and CRC32 from the independent Android and run42 reads.
 constexpr struct {
     uint32_t lba;
     uint32_t crc;
 } kKnownReads[] = {
-    {1,       0xfa250023},
-    {kUserdataLba, 0xa37c5576},
-    {6619392, 0xe26a269b},
-    {6619396, 0xdf21f342},
-    {8103176, 0xc71c0011},
-    {8103424, 0xc71c0011},
-    {8909823, 0xc71c0011},
+    {1,                               0x11dcc57c},
+    {kUserdataLba,                    0xee82e4d7},
+    {kUserdataLba + 256,              0x8762762e},
+    {kUserdataLba + 260,              0x79b3d53b},
+    {kUserdataLba + 1484040,          0xc71c0011},
+    {kUserdataLba + 1484288,          0xc034a6f0},
+    {kUserdataLba + 2290687,          0xc71c0011},
 };
 
 // Exact SHNGROOT v1 layout from the 21H461 build in the porting record.
@@ -131,7 +131,7 @@ constexpr uint32_t lastLba(RootWindow window)
 {
     return window.firstLba + (window.bytes - 1) / kBlockBytes;
 }
-static_assert(lastLba(kOS) < kSystemOS.firstLba && lastLba(kSystemOS) == 8909823 &&
+static_assert(lastLba(kOS) < kSystemOS.firstLba && lastLba(kSystemOS) == kUserdataLba + 2290687 &&
               lastLba(kSystemOS) <= kUserdataLast);
 // UniXNU's userdata layout reserves the last GiB for logs.
 constexpr uint32_t kDataLast = kUserdataLast - (1U << 30) / kBlockBytes;
@@ -139,7 +139,7 @@ constexpr uint32_t dataFirstLba(uint32_t blocks)
 {
     return blocks && blocks <= kDataLast - lastLba(kSystemOS) ? kDataLast + 1 - blocks : 0;
 }
-static_assert(dataFirstLba(786457) == 60821714 && kDataLast == 61608170);
+static_assert(dataFirstLba(786457) == 29591522 && kDataLast == 30377978);
 static_assert(dataFirstLba(0) == 0 && dataFirstLba(kDataLast - lastLba(kSystemOS) + 1) == 0);
 constexpr uint8_t kManifestSha256[] = {
     0xbc, 0x90, 0x8a, 0x6c, 0xf6, 0x64, 0x91, 0x05, 0x50, 0x77, 0x79, 0x85, 0x50, 0x66, 0x0f, 0x40,
@@ -413,7 +413,7 @@ bool Transport::expect32(uintptr_t base, uint32_t physicalBase, unsigned offset,
 const char *Transport::checkRoutes()
 {
     const uint32_t control = read32(smmu, 0);
-    if ((control & ~kSmmuControlVariable) != kSmmuControl) {
+    if ((control & ~kSmmuControlVariable) != (kSmmuControl & ~kSmmuControlVariable)) {
         mismatch = {kSmmuBase, control, kSmmuControl};
         return "SMMU global control";
     }
@@ -616,10 +616,10 @@ const char *checkRootLayout(Transport &ufs)
 {
     // Both capture CRCs pin the GPT geometry whose header and entries were
     // validated on this device in run40. No external LBA enters the transport.
-    if (!ufs.read(1, 5) || crc32(ufs.data(), 5 * kBlockBytes) != 0x4f1522ce)
-        return "primary GPT differs from run40";
-    if (!ufs.read(kLastLba - 4, 5) || crc32(ufs.data(), 5 * kBlockBytes) != 0x294cad87)
-        return "backup GPT differs from run40";
+    if (!ufs.read(1, 5) || crc32(ufs.data(), 5 * kBlockBytes) != 0xa39ed094)
+        return "primary GPT differs from target GPT";
+    if (!ufs.read(kLastLba - 4, 5) || crc32(ufs.data(), 5 * kBlockBytes) != 0x4f250f14)
+        return "backup GPT differs from target GPT";
     if (!ufs.read(kUserdataLba, 1)) return "userdata manifest read";
     if (memcmp(ufs.data(), "SHNGROOT", 8) != 0) return "userdata has no SHNGROOT manifest";
     SHA256_CTX context;
@@ -979,8 +979,10 @@ bool ElishUfsProbe::start(IOService *provider)
     if (dataProbe) runDataProbe(dataBlocks);
     if (const char *stage = prepareRoot()) {
         const bool stopped = ufs.stop();
-        panic("elish UFS root: %s\nDMA=%08x stopped=%d faults-same=%d", stage, ufs.address(), stopped,
-              ufs.faultsUnchanged());
+        panic("elish UFS root: %s\nDMA=%08x stopped=%d faults-same=%d\nreg=%08x got=%08x/%08x want=%08x/%08x",
+              stage, ufs.address(), stopped, ufs.faultsUnchanged(), ufs.mismatch.address,
+              static_cast<uint32_t>(ufs.mismatch.observed >> 32), static_cast<uint32_t>(ufs.mismatch.observed),
+              static_cast<uint32_t>(ufs.mismatch.expected >> 32), static_cast<uint32_t>(ufs.mismatch.expected));
     }
     return true;
 }

@@ -1,6 +1,6 @@
 # Evidence
 
-Host results and device observations for Xiaomi Pad 5 Pro Wi-Fi (`elish`, M2105K81AC, serial `9d42c558`). No partition write or `fastboot flash` was performed; all device boots used RAM-only `fastboot boot`.
+Host results and device observations for Xiaomi Pad 5 Pro Wi-Fi (`elish`, M2105K81AC, serial `9d42c558`). The user explicitly authorized writing the `userdata` prefix with `userdata-root.img` after a full backup; that offline write was done through RAM-booted OrangeFox recovery/root ADB and verified by full readback. All OS/root test boots remain RAM-only `fastboot boot`; no `fastboot flash`, lock operation, or other partition write was performed.
 
 ## 2026-12-31 — P0 offline build and first device observations
 
@@ -24,7 +24,7 @@ Host results and device observations for Xiaomi Pad 5 Pro Wi-Fi (`elish`, M2105K
 
 ### UEFI firmware build and FAT-initrd patches
 
-- UEFI checkout: `/home/yifeplayte/git/uefi-elish` (base `uefi-sheng@66421cb7` + `elishPkg`/`elish.toml` from `crystalWinter666/uefi-elish@1ea56040`); public mirror `https://github.com/YifePlayte/uefi-elish` commit `34a22a63cb1008de84d8cb36e61d1eeb8e4eb46d`.
+- UEFI checkout: `/home/yifeplayte/git/uefi-elish` (base `uefi-sheng@66421cb7` + `elishPkg`/`elish.toml` from `crystalWinter666/uefi-elish@1ea56040`); public mirror `https://github.com/YifePlayte/uefi-elish` commits `34a22a63cb1008de84d8cb36e61d1eeb8e4eb46d` (initial elish overlay) and `fc40b8b9344eb1dc105d717adf51a02ae0a97aa8` (SEC UFS handoff probe sync + FDT removed_region reservation).
 - ABL prepends its gzip vendor ramdisk to the 64 MiB FAT payload without sector padding (offset `0x11f0abb` in the reference run). Without `patches/unixnu-fat-initrd.patch` (core `UniXNURamDiskDxe`) and `patches/darwinboot-fat-initrd.patch` (`drivers/DarwinBoot`), UniXNU cannot discover the FAT payload and times out.
 - Command (after applying both patches to the local core/DarwinBoot checkouts):
   ```sh
@@ -55,15 +55,27 @@ Host results and device observations for Xiaomi Pad 5 Pro Wi-Fi (`elish`, M2105K
 - Firmware-only probe: `boot/elish-uefi-probe.img`, 651,264 bytes, SHA-256 `53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd` (pre-FAT-patch FD; enough to display firmware/menu, no payload entries).
 - Platform seed is local only at `/home/yifeplayte/.config/unixnu-elish/unique-chip-id` (mode 600); not committed.
 
-### Offline root image and verified-root variant
+### Offline root image, authorized userdata write and verified-root artifacts
 
 - `./unixnu build userdata -D /home/yifeplayte/git/UniXNU-elish --os ipados-17.7.11-21H461` produced `userdata/userdata-root.img`, 9,382,658,048 bytes, SHA-256 `fd43ee7035ce185ce4215ac93fdc006fd784a54b3b7442e21457c226cbe03093` (identical to reference), manifest SHA-256 `bc908a6cf66491055077798550660f40128bfe6dce2fdc0db56e6af96511208d`; OS window `e5634d04...` (6,077,580,800 bytes at `0x100000`), SystemOS window `b4908cde...` (3,303,014,400 bytes at `0x16a600000`).
 - Root digest bundle `root/root-digests.bin`: 9,160,832 bytes, SHA-256 `d33ea5be6ec15c3acb1c88940687f8d21859b1903f2d9705e956be164b460066` (matches reference run55).
-- Verified-root variant under `root-build/` (rebuilt for 6 GiB/128 GiB, not booted on device):
-  - `kernel.macho`: 51,253,248 bytes, SHA-256 `0b9df2924cbe3333cf73ab734154ebb43c35e9673fdfc8ee2a3822e49985ea20`.
-  - `payload.img`: 67,108,864 bytes, SHA-256 `48f5b8b7e9b438525311972c58a06567806a715db5900cedc8eac4e5b039e73f`; payload kernel `a5dcf11d...`; ADT `8e6b4c38...`; contains `kernel.macho.vroot`.
-  - `boot.img`: 67,760,128 bytes, SHA-256 `076c54863335196e58e62f0e2b2c1b31db14cbcd14584704d82f601de94ad24b` (FD `e5750944...`, args `elish-ufs-root=1 elish-ram-only=75 elish-warm-reset=1 elish-launchd-checkpoint=1`).
-- Writing `userdata` to test the verified-root path remains unauthorized; no partition write was done.
+- **Authorized userdata write:** after the user completed a full backup and authorized the prefix write, `userdata-root.img` was written to `/dev/block/sda34` (GPT userdata `2686976..30640122`, 2,290,688 x 4 KiB LBAs) through RAM-booted OrangeFox recovery (`OrangeFox-R11.3_250831_A16-Unofficial-elish.img`, `fastboot boot` only) root ADB after unmounting `/sdcard`, `/data`, `/metadata`. The raw write took 12:52; full readback SHA-256 matched `fd43ee70...`, the first-block manifest matched `bc908a6c...`, and GPT/adjacent guard blocks matched before/after. Local rollback backup: `/tmp/opencode/elish-write-20261231/userdata-prefix-before.img`, SHA-256 `1f09faf28aeebadef86d45937246cf42ecf8481c3c5c109412f08922bab64d08`. Stock `vendor_boot_a/b` were restored (identical backups `63dbb687...`). Android `/data` is now the iPadOS root image and will not boot until this prefix is restored.
+- **Target-unit verified-root fixes:**
+  - DarwinBoot's 9,160,832-byte `kernel.macho.vroot` read hung after `FSOpen ... vroot Success`; tracing showed `ReadFile` blocked on a 9 MiB buffer placed at `0x81B43000`, inside the live FDT `removed_region` (`0x80B00000+0x01900000`, no-map). `patches/darwinboot-pages.patch` allocates large loader buffers with `gBS->AllocatePages(AllocateAnyPages, EfiBootServicesData, ...)` and frees them with `gBS->FreePages`; UEFI commit `fc40b8b9` reserves the removed region in `MemoryMapLib`.
+  - UEFI commit `fc40b8b9` (`https://github.com/YifePlayte/uefi-elish`) syncs the SEC SMMU qualification/snapshot code and retains the inherited UFS SMMU routes (`SID 0x4E0 -> CB2`, `0xE0 -> CB3`) when `ELISH_UFS_HANDOFF_PROBE=TRUE` (set in `board.toml`, passes `-DELISH_SEC_SMMU_PROBE=1 -DELISH_UFS_HANDOFF_PROBE=1` to SEC/Kona PlatformSecLib). `package/ElishUfs.cpp` now masks all four `MemAttr[19:16]` bits when `MTCFG=0`; the target boot reported `sCR0=0x002f0406` (`MemAttr=0xf`) vs the reference `0x00230406`, and `MemAttr` is ignored when `MTCFG=0` (Arm IHI 0062D.b §9.6.3).
+  - `package/ElishUfs.cpp` geometry was updated for the 128 GiB target: `kLastLba=30640127`, `kUserdataLba=2686976`, `kUserdataLast=30640122`, primary/backup GPT capture CRCs `0xa39ed094`/`0x4f250f14` (from target dumps SHA-256 `1aa7ac8a...`/`1441a757...`), and known-read CRCs from the written root image.
+- **Final clean verified-root artifacts under `root-build/`:**
+  - `kernel.macho`: 51,253,248 bytes, SHA-256 `e0302e0404b46bef0794ceb6405884496db637f46da0100d13d9a098e435da81` (includes the panic mismatch diagnostic and target geometry; built with `UNIXNU_ELISH_ROOT_IMAGE=.../userdata-root.img`).
+  - `payload.img`: 67,108,864 bytes, SHA-256 `8b247c9f77a0308dfe4355b9fa3f80ad46cae60d1aca605a873ef818ccb2479e`; payload kernel `e99a5c3e...`; ADT `fb388402...`; kernel args `elish-ufs-root=1 elish-ram-only=75 elish-warm-reset=1 elish-launchd-checkpoint=1 -v serial=3 debug=0x14e kt_fixed_zones=120 armcpu-diagnostics=1 -no_slto_panic ml-timeout-lock-panic-scale=40`; contains the real 9,160,832-byte `kernel.macho.vroot`.
+  - `boot.img`: 67,764,224 bytes, SHA-256 `46808c7af805071fbf73d79dc72aef557e1f895c8a998b66b0b4f8d8ab6133c9`; FD `43ca39ae8b213ab58317efd9f07f8df8291f4fe190322df041855c08d93151da` (clean rebuild after removing temporary DarwinBoot `DBG:` prints), boot kernel `cd54fe66...`, dtb `109458a4...`, `dtb_appended=false`.
+  - A first debug-instrumented FD `977b189b...`/boot `c079d686...` also reached the same checkpoint; clean FD `43ca39ae...`/boot `46808c7a...` was then built and re-verified on device.
+- **Verified-root device result (RAM-only `fastboot boot`):** `ufsfix2-boot.img` (debug FD) and then `clean-boot.img` (clean FD) were sent to serial `9d42c558` with `scripts/boot-elish-safe.sh` (`Sending 'boot.img' (66176 KB) OKAY`, `Booting OKAY`; no partition write). On both, after green/blue/magenta EBS bars the screen shows:
+  - `elish System root confirmed`
+  - `APFS UUID=04769D26-2CA0-4825-B443-E2E5F88300F2`
+  - `System=/dev/disk3s1 verified=1`
+  - `SystemOS=/dev/disk1s1 verified=1`
+  - `PID 1 main: launchd @ElishUfs.cpp:781`
+  This confirms the read-only verified-root path from target `userdata` through UFS/SMMU, System/SystemOS APFS mounts, and launchd PID 1 on device.
 
 ### Device boot results (RAM-only via `fastboot boot`)
 
@@ -84,6 +96,6 @@ Host results and device observations for Xiaomi Pad 5 Pro Wi-Fi (`elish`, M2105K
 
 ### Known limits and next steps
 
-- Verified on device: UEFI firmware entry/framebuffer, UniXNU menu + FAT payload discovery, DarwinBoot EBS, XNU entry/pre-MMU checkpoint, and XNU execution through `IOKitBSDInit` up to the expected root-mount panic (no root medium installed).
-- Not verified: APFS root mount, UFS/SMMU root path, Apple launchd/userspace, Setup/home screen, touch/display runtime, Data seed/persistence, GPU/network/audio/power.
-- No `userdata` write, root-policy install, or `fastboot flash` has been authorized or performed.
+- Verified on device: UEFI firmware entry/framebuffer, UniXNU menu + FAT payload discovery, DarwinBoot EBS, XNU entry/pre-MMU checkpoint, UFS/SMMU route retention and XNU root reads, read-only System/SystemOS APFS mounts, launchd PID 1 checkpoint (`elish System root confirmed`) on the authorized `userdata` root image.
+- Not verified: userspace past launchd / Setup Assistant / home screen, display runtime and backlight, touch/input, Data seed mount and persistence, GPU/network/audio/power, CPU per-core bring-up. Android `/data` is currently the iPadOS root image (local prefix backup above can restore it).
+- Only the explicitly authorized userdata prefix write was performed; no `fastboot flash`, lock operation, or other partition write was done.

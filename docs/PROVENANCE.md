@@ -11,9 +11,9 @@ This repository is a clean, new-history device repository for Xiaomi Pad 5 Pro W
 | UEFI base | `https://github.com/UniXNU/uefi-sheng` | `66421cb7bb5694843aec8de1ca3d1de4c20cca38` | Mu-Silicium base for `uefi-elish` |
 | UEFI elish overlay | `https://github.com/crystalWinter666/uefi-elish` | `1ea5604005d1a13930404b1270eaafb197218929` | `Platforms/Xiaomi/elishPkg` and `Resources/Configs/elish.toml` only |
 
-The public overlay repository is `https://github.com/YifePlayte/uefi-elish` at commit `34a22a63cb1008de84d8cb36e61d1eeb8e4eb46d` (single clean commit).
+The public overlay repository is `https://github.com/YifePlayte/uefi-elish` at commit `fc40b8b9344eb1dc105d717adf51a02ae0a97aa8`: `34a22a63` imports the clean `elishPkg` overlay, and `fc40b8b9` syncs the SEC UFS handoff probe files (`Silicon/Qualcomm/KonaPkg/Library/PlatformSecLib/PlatformSec.c`, `Silicon/Silicium/SiliciumPkg/Sec/Sec.c`, `Sec.inf`, `Include/Library/RamLogLib.h`) and reserves the live FDT `removed_region` in `Platforms/Xiaomi/elishPkg/Library/MemoryMapLib/MemoryMapLib.c`.
 
-The UEFI repository `/home/yifeplayte/git/uefi-elish` is a branch of `uefi-sheng@66421cb7` with a single local commit adding the `elishPkg` overlay. It was diffed against the base: no other base files were changed. Its git submodules are pinned by the base tree; `Project-Silicium/Device-Binaries` is public and only `Binaries/pipa/QcomPkg/Drivers/EnvDxe` and `SmemDxe` are referenced by `elish.dsc`/`elish.fdf`.
+The UEFI repository `/home/yifeplayte/git/uefi-elish` is a branch of `uefi-sheng@66421cb7` with those two commits on top. Its git submodules are pinned by the base tree; `Project-Silicium/Device-Binaries` is public and only `Binaries/pipa/QcomPkg/Drivers/EnvDxe` and `SmemDxe` are referenced by `elish.dsc`/`elish.fdf`.
 
 ## Imported device files
 

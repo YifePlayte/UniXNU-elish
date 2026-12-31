@@ -4,7 +4,7 @@ schema_version = 1
 name = "elish"
 soc = "SM8250-AC"
 os_profile = "ipados-17.7.11-21H461"
-summary = "Xiaomi Pad 5 Pro Wi-Fi (elish, SM8250-AC, 6 GiB/128 GiB target). UEFI/UniXNU menu, DarwinBoot EBS, XNU entry/pre-MMU and IOKitBSDInit root-mount panic observed on device via RAM-only fastboot boot; storage/userspace bring-up pending."
+summary = "Xiaomi Pad 5 Pro Wi-Fi (elish, SM8250-AC, 6 GiB/128 GiB target). RAM-only fastboot boot reaches UEFI/UniXNU menu, DarwinBoot EBS, XNU entry/pre-MMU, UFS/SMMU root probe, read-only System/SystemOS APFS mounts and launchd PID 1 checkpoint (elish System root confirmed); the authorized userdata prefix holds userdata-root.img. Setup Assistant/userspace display/input/Data persistence remain pending."
 
 [[area]]
 id = "configuration"
@@ -14,12 +14,13 @@ paths = ["board.toml", "feeds.toml", "configs/**", ".gitmodules", ".github/**", 
 inputs = ["elish Wi-Fi target M2105K81AC, SM8250-AC, iPadOS 17.7.11 21H461 (iPad7,1 / J120AP)."]
 configuration = ["board.toml, feeds.toml, configs/elish_defconfig, dts/elish.dts and patches/xnu/series resolve against UniXNU e7bddb9 + SM8250 common 166235ec."]
 procedure = ["Ran unixnu defconfig, status --json, tree and release --check --no-deps; 64 patches resolved."]
-findings = ["The build-relevant source files were imported from crystalWinter666/UniXNU-elish@244061c with provenance; this repository has a new history.", "The connected target (serial 9d42c558) is a 6 GiB/128 GiB elish on V816.0.2.0.TKYCNXM; live FDT/GPT replaced the 8 GiB/256 GiB reference values in dts/elish.dts and board.toml. Real fastboot reports unlocked; Android props are spoofed.", "package.yml now applies unixnu-build-support.patch, unixnu-fat-initrd.patch and darwinboot-fat-initrd.patch before building firmware."]
+findings = ["The build-relevant source files were imported from crystalWinter666/UniXNU-elish@244061c with provenance; this repository has a new history.", "The connected target (serial 9d42c558) is a 6 GiB/128 GiB elish on V816.0.2.0.TKYCNXM; live FDT/GPT replaced the 8 GiB/256 GiB reference values in dts/elish.dts and board.toml. Real fastboot reports unlocked; Android props are spoofed.", "package.yml now applies unixnu-build-support.patch, unixnu-fat-initrd.patch, darwinboot-fat-initrd.patch and darwinboot-pages.patch, and pins YifePlayte/uefi-elish@fc40b8b9 (SEC UFS handoff probe sync + FDT removed_region reservation). board.toml enables ELISH_UFS_HANDOFF_PROBE=TRUE."]
 completion = ["All source pins resolve; every selected component has a record; status shows the intended overrides and patch order."]
-limits = ["Target memory/userdata values are measured (6 GiB/128 GiB); verified-root userdata install remains unauthorized; UEFI menu has no physical button input driver yet."]
-next_action = ["Keep the target-unit values; add UEFI button input only if menu interaction is needed."]
+limits = ["Target memory/userdata values are measured (6 GiB/128 GiB); the authorized userdata prefix currently holds userdata-root.img so Android cannot boot until the local backup is restored; UEFI menu has no physical button input driver yet."]
+next_action = ["Continue with Data seed/Setup Assistant and userspace display/input bring-up; add UEFI button input only if menu interaction is needed."]
 evidence = [
   { kind = "host", reference = "docs/EVIDENCE.md", result = "defconfig/status/tree passed; release --check resolved 64 patches; porting-record and static preflight passed.", command = "./unixnu release --check --no-deps --os ipados-17.7.11-21H461 -D /home/yifeplayte/git/UniXNU-elish" , revision = "c438bf835fdcc14b28ef55a9ea6f1d4843aa068e" },
+  { kind = "host", reference = "docs/EVIDENCE.md", result = "UEFI overlay fc40b8b9 and DarwinBoot pages patch produce clean FD 43ca39ae...; verified-root artifacts are kernel e0302e04..., payload 8b247c9f..., boot 46808c7a....", command = "./unixnu build firmware ...; ./unixnu build kernel ...; ./unixnu build payload ...; ./unixnu bootimg ...", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
 ]
 
 [[area]]
@@ -27,18 +28,24 @@ id = "firmware"
 status = "device-verified"
 components = ["DarwinBoot"]
 paths = ["proprietary-files.txt", "scripts/extract-files.py", "scripts/gen-touch-firmware.py"]
-inputs = ["elishPkg from crystalWinter666/uefi-elish@1ea56040 over uefi-sheng 66421cb7; public Device-Binaries pipa EnvDxe/SmemDxe; Gic-Spurious patch."]
-configuration = ["board.toml [firmware] selects elish.dsc and 3 MiB DEBUG_CLANGPDB FD; core UniXNURamDiskDxe and DarwinBoot apply the FAT suffix/child patches."]
-procedure = ["Applied patches/unixnu-fat-initrd.patch to core and patches/darwinboot-fat-initrd.patch to drivers/DarwinBoot, then built firmware on Linux with clang 23.", "Booted firmware-only probe and stage-1 boot.img RAM-only via Windows fastboot 37.0.0 from WSL."]
-findings = ["Final FD: SILICIUM_UEFI.fd, 3,145,728 bytes, SHA-256 e5750944a90d3923143bb533226e96201e68be4433f02d1aa99953e97b4291aa (supersedes pre-FAT-patch 00462de9...).", "Device photos show Project Silicium/UEFI log, UniXNU menu (4 entries, default xnu, timeout 3000 ms), DarwinBoot green EBS band, blue XNU-entry and magenta pre-MMU bands, then XNU IOKitBSDInit root-mount panic.", "UEFI menu volume keys are unresponsive because no physical button input driver is included in the firmware."]
-completion = ["Firmware image builds; device entry, framebuffer and memory handoff require real-device verification."]
-limits = ["Device entry/framebuffer/EBS verified; no UEFI physical button input driver; storage/userspace not yet verified."]
-next_action = ["Add a UEFI button input driver only if interactive menu selection is needed; proceed to root medium testing when authorized."]
-evidence = [
-  { kind = "host", reference = "docs/EVIDENCE.md", result = "SILICIUM_UEFI.fd rebuilt with FAT initrd patches: 3,145,728 bytes, SHA-256 e5750944a90d3923143bb533226e96201e68be4433f02d1aa99953e97b4291aa.", command = "./unixnu build firmware -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --edk2 /home/yifeplayte/git/uefi-elish/Mu_Basecore -j 8", revision = "709beb804b26fa5bdbbd5324807382613d01e3cb" },
-  { kind = "device", reference = "docs/EVIDENCE.md", result = "Firmware probe and stage-1 boot.img fastboot boot OKAY; photos show Project Silicium log, UniXNU menu and DarwinBoot green EBS band before XNU entry.", command = "fastboot boot elish-uefi-probe.img; fastboot boot boot.img", revision = "709beb804b26fa5bdbbd5324807382613d01e3cb" },
+inputs = ["elishPkg from crystalWinter666/uefi-elish@1ea56040 over uefi-sheng 66421cb7; YifePlayte/uefi-elish@fc40b8b9 adds SEC UFS handoff snapshot/route retention and reserves the FDT removed_region in MemoryMapLib; public Device-Binaries pipa EnvDxe/SmemDxe; Gic-Spurious patch; patches/darwinboot-pages.patch applied to DarwinBoot."]
+configuration = ["board.toml [firmware.defines] keeps ENABLE_SECUREBOOT=0, ELISH_MEMORY_MAP_PROBE=FALSE, ELISH_LOADER_PROBE=FALSE, ELISH_RAMOOPS_LOG=TRUE and sets ELISH_UFS_HANDOFF_PROBE=TRUE; elish.dsc selects the 3 MiB DEBUG_CLANGPDB FD; core UniXNURamDiskDxe and DarwinBoot apply the FAT suffix/child patches, and DarwinBoot ReadFile uses AllocatePages/FreePages for large files."]
+procedure = [
+  "Applied patches/unixnu-build-support.patch and patches/unixnu-fat-initrd.patch to core, and patches/darwinboot-fat-initrd.patch plus patches/darwinboot-pages.patch to drivers/DarwinBoot.",
+  "Built firmware on Linux with UEFI overlay fc40b8b9 and booted firmware-only probe, stage-1 boot.img and verified-root clean-boot.img RAM-only via Windows fastboot from WSL.",
 ]
-
+findings = [
+  "Final clean FD: SILICIUM_UEFI.fd, 3,145,728 bytes, SHA-256 43ca39ae8b213ab58317efd9f07f8df8291f4fe190322df041855c08d93151da (supersedes FAT-only e5750944... and temporary debug-instrumented 977b189b...).",
+  "Device photos show Project Silicium/UEFI log, UniXNU menu (4 entries, default xnu, timeout 3000 ms), green/blue/magenta EBS bars, XNU IOKitBSDInit root-mount panic on stage 1, and verified-root System root confirmed / System/SystemOS verified=1 / PID 1 launchd checkpoint.",
+  "UEFI menu volume keys are unresponsive because no physical button input driver is included in the firmware.",
+]
+completion = ["Firmware image builds; device entry, framebuffer and memory handoff require real-device verification."]
+limits = ["Device entry/framebuffer/EBS, UFS SMMU route retention and verified-root read-only checkpoint are verified; no UEFI physical button input driver; userspace/display runtime and Data persistence remain unverified."]
+next_action = ["Add a UEFI button input driver only if interactive menu selection is needed; continue with userspace/Setup Assistant and Data seed testing when authorized."]
+evidence = [
+  { kind = "host", reference = "docs/EVIDENCE.md", result = "SILICIUM_UEFI.fd clean rebuild with UEFI fc40b8b9 and DarwinBoot pages/FAT patches: 3,145,728 bytes, SHA-256 43ca39ae8b213ab58317efd9f07f8df8291f4fe190322df041855c08d93151da.", command = "./unixnu build firmware -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --edk2 /home/yifeplayte/git/uefi-elish/Mu_Basecore -j 8", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
+  { kind = "device", reference = "docs/EVIDENCE.md", result = "RAM-only fastboot boot of clean verified-root boot.img (FD 43ca39ae...) reaches elish System root confirmed, System/SystemOS verified=1, PID 1 main: launchd checkpoint.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/clean-boot.img", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
+]
 [[area]]
 id = "cpu"
 status = "planned"
@@ -55,48 +62,68 @@ evidence = []
 
 [[area]]
 id = "memory"
-status = "planned"
+status = "implemented"
 components = []
 paths = ["dts/**", "package/*Smmu*", "package/*Memory*", "scripts/*smmu*", "scripts/*memory*"]
-inputs = ["Identify the memory and dma hardware, resources and existing component interfaces for this board."]
-configuration = ["Record the board.toml fields, DTS properties and defconfig values used for memory and dma."]
-procedure = ["Follow the memory and dma stage in the porting guide and record the actual commands."]
-findings = ["Live FDT on target serial 9d42c558: 943,072 bytes, SHA-256 20be477e5f9b65335c34ad3888199bb600af366f72870c3eedaf8167ad0de889; 6 GiB banks 0x80000000+0x3cc00000 and 0xc0000000+0x140000000 (span 0x180000000).", "GPT on 128 GiB /dev/block/sda: 125,501,964,288 bytes, 4 KiB LBAs, userdata LBA 2686976..30640122; primary/backup CRCs pass and entries match.", "dts/elish.dts and board.toml were updated; DarwinBoot green EBS band and XNU execution through IOKitBSDInit observed on device."]
+inputs = ["Live FDT from target serial 9d42c558 (943,072 bytes, SHA-256 20be477e...); UEFI MemoryMapLib and DarwinBoot memory handoff."]
+configuration = ["dts/elish.dts and board.toml use the measured 6 GiB banks 0x80000000+0x3cc00000 and 0xc0000000+0x140000000 (dram_size 0x180000000); UEFI MemoryMapLib reserves the live FDT removed_region 0x80b00000+0x01900000."]
+procedure = ["Read live FDT and /proc/iomem over root ADB; updated DTS/board.toml; added FDT removed_region reservation in UEFI fc40b8b9; verified XNU root handoff via RAM-only boot."]
+findings = [
+  "Live FDT on target serial 9d42c558: 943,072 bytes, SHA-256 20be477e5f9b65335c34ad3888199bb600af366f72870c3eedaf8167ad0de889; 6 GiB banks 0x80000000+0x3cc00000 and 0xc0000000+0x140000000 (span 0x180000000).",
+  "GPT on 128 GiB /dev/block/sda: 125,501,964,288 bytes, 4 KiB LBAs, userdata LBA 2686976..30640122; primary/backup CRCs pass and entries match.",
+  "The live FDT removed_region 0x80b00000..0x82400000 overlaps the low DDR allocation range; reserving it prevents DarwinBoot's 9 MiB vroot buffer from landing in no-map memory. XNU verified-root boot now traverses the 6 GiB handoff and reads target UFS windows.",
+]
 completion = ["All handoff regions are accounted for and each enabled DMA engine accesses its allocated range with the documented cache policy."]
-limits = ["Banks and userdata geometry measured; full UEFI/XNU memory ownership and DMA paths remain unverified."]
-next_action = ["Capture/compare the accepted ExitBootServices map if further memory work is needed."]
+limits = ["Memory banks and handoff are measured; full UEFI/XNU ownership across all DMA engines remains unverified."]
+next_action = ["Capture/compare the accepted ExitBootServices map if further memory work is needed; continue with Data/Setup userspace."]
 evidence = [
   { kind = "device", reference = "docs/EVIDENCE.md", result = "Root ADB read live FDT (943,072 bytes, SHA-256 20be477e...) and both GPT copies (CRC valid, identical entries); target is 6 GiB/128 GiB.", command = "adb exec-out su -c 'cat /sys/firmware/fdt'; adb exec-out su -c 'dd if=/dev/block/sda ...'", revision = "709beb804b26fa5bdbbd5324807382613d01e3cb" },
+  { kind = "device", reference = "docs/EVIDENCE.md", result = "Verified-root RAM-only boot on 6 GiB target reaches System root confirmed and launchd PID 1 (System/SystemOS verified=1) after UEFI removed_region reservation.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/clean-boot.img", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
 ]
-
 [[area]]
 id = "storage"
-status = "planned"
+status = "device-verified"
 components = ["RamBlock", "AppleKeyStoreState"]
-paths = ["drivers/ShengUfs", "scripts/*ufs*", "scripts/*storage*", "scripts/*userdata*", "scripts/*root*"]
-inputs = ["Identify the storage and root hardware, resources and existing component interfaces for this board."]
-configuration = ["Record the board.toml fields, DTS properties and defconfig values used for storage and root."]
-procedure = ["Follow the storage and root stage in the porting guide and record the actual commands."]
-findings = ["Collect the first storage and root observation, its cause when established, and the resulting implementation decision."]
+paths = ["package/ElishUfs.cpp", "package/*Ufs*", "package/*KeyStore*", "drivers/ShengUfs", "scripts/*ufs*", "scripts/*storage*", "scripts/*userdata*", "scripts/*root*"]
+inputs = ["Target serial 9d42c558 128 GiB GPT (30,640,128 x 4 KiB LBAs; userdata 2686976..30640122), 6 GiB live FDT, iPadOS 17.7.11 21H461 userdata-root.img (SHA-256 fd43ee70...) and root-digests.bin (d33ea5be...); UEFI fc40b8b9 retains UFS SMMU routes."]
+configuration = ["package/ElishUfs.cpp kLastLba=30640127, kUserdataLba=2686976, kUserdataLast=30640122; primary/backup GPT CRC guards 0xa39ed094/0x4f250f14; OS/SystemOS windows are relative to kUserdataLba; kSmmuControlVariable masks MemAttr[19:16] with MTCFG=0; board.toml firmware define ELISH_UFS_HANDOFF_PROBE=TRUE."]
+procedure = [
+  "Authorized raw write of userdata-root.img to /dev/block/sda34 through RAM-booted OrangeFox root ADB after unmounting /sdcard, /data and /metadata; full readback and GPT/guard readback verified.",
+  "Applied darwinboot-fat-initrd.patch, darwinboot-pages.patch and UEFI fc40b8b9; built verified-root kernel with UNIXNU_ELISH_ROOT_IMAGE=.../userdata-root.img, payload with --root-policies root/root-digests.bin, and clean boot.img with FD 43ca39ae....",
+  "Booted clean verified-root boot.img RAM-only via Windows fastboot 37.0.0 and observed the System/SystemOS/launchd checkpoint on device.",
+]
+findings = [
+  "Target GPT geometry and CRCs were read over root ADB; package/ElishUfs.cpp was updated from reference 8 GiB/256 GiB LBAs to target 128 GiB LBAs and target GPT/image CRCs.",
+  "Authorized userdata write: userdata-root.img 9,382,658,048 bytes SHA-256 fd43ee70... written to LBA 2686976..30640122; full readback matched, manifest block bc908a6c..., GPT guards unchanged; local prefix backup SHA-256 1f09faf2.... Android /data is currently the root image.",
+  "DarwinBoot 9 MiB vroot read hang was fixed by AllocatePages/FreePages (patches/darwinboot-pages.patch) and MemoryMapLib removed_region reservation 0x80b00000..0x82400000; UEFI fc40b8b9 also retains UFS SMMU routes via SEC qualification when ELISH_UFS_HANDOFF_PROBE=TRUE.",
+  "XNU UFS check on target observed sCR0=0x002f0406 (MemAttr=0xf, MTCFG=0); package/ElishUfs.cpp masks MemAttr[19:16] and then passed SMMU routes, context banks, UFS capacity and target GPT validation.",
+  "Final clean artifacts: kernel.macho e0302e04..., payload.img 8b247c9f..., boot.img 46808c7a... (FD 43ca39ae...); boot photo shows elish System root confirmed, APFS UUID 04769D26-2CA0-4825-B443-E2E5F88300F2, System=/dev/disk3s1 verified=1, SystemOS=/dev/disk1s1 verified=1, PID 1 main: launchd.",
+]
 completion = ["Host: register, clock, link and SMMU facts match the board inventory.", "Reads: SCSI capacity, GPT and known blocks are correct; OS/SystemOS windows stay within userdata.", "Root: the configured volume mounts and launchd starts. Persistence: writes survive reboot within the allocated Data region."]
-limits = ["UFS root/Data not verified in this repository; no partition write authorized."]
-next_action = ["Verify read-only UFS root and RAM Data on device before enabling persistence."]
-evidence = []
-
+limits = ["Read-only verified root/System/SystemOS/launchd checkpoint is device-verified; Data seed mount and persistence, Setup Assistant/userspace beyond launchd, and Android bootability (userdata prefix overwritten with root image) remain unverified."]
+next_action = ["Bring up userspace/Setup Assistant and a RAM Data seed or restore the local userdata prefix before Android; test Data persistence separately."]
+evidence = [
+  { kind = "host", reference = "docs/EVIDENCE.md", result = "Target 128 GiB GPT dumps were validated and package/ElishUfs.cpp geometry/GPT CRCs updated; clean root-build artifacts kernel e0302e04..., payload 8b247c9f..., boot 46808c7a....", command = "./unixnu build kernel ...; ./unixnu build payload --kernel .../root-build/kernel.macho --root-policies .../root/root-digests.bin --trust-cache .../trust/original-static-system.bundle --unique-chip-id dc23862e --kernel-arg elish-ufs-root=1 --kernel-arg elish-ram-only=75 --kernel-arg elish-warm-reset=1 --kernel-arg elish-launchd-checkpoint=1; ./unixnu bootimg ...", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
+  { kind = "device", reference = "docs/EVIDENCE.md", result = "RAM-only fastboot boot of clean verified-root boot.img on serial 9d42c558 displays elish System root confirmed, APFS UUID 04769D26-2CA0-4825-B443-E2E5F88300F2, System=/dev/disk3s1 verified=1, SystemOS=/dev/disk1s1 verified=1, PID 1 main: launchd.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/clean-boot.img", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
+]
 [[area]]
 id = "display"
-status = "planned"
+status = "implemented"
 components = ["GopFramebuffer"]
 paths = ["package/*Display*", "package/*Framebuffer*", "package/*Backlight*", "package/AppleARMBacklight.cpp", "package/GeniI2c*", "scripts/*display*", "scripts/*gop*", "scripts/*framebuffer*"]
-inputs = ["Identify the display hardware, resources and existing component interfaces for this board."]
-configuration = ["Record the board.toml fields, DTS properties and defconfig values used for display."]
-procedure = ["Follow the display stage in the porting guide and record the actual commands."]
-findings = ["Collect the first display observation, its cause when established, and the resulting implementation decision."]
+inputs = ["Firmware SimpleFbDxe/UEFI GraphicsOutput on the 1600x2560 internal panel; GopFramebuffer selected for XNU runtime bring-up."]
+configuration = ["Firmware DSC/FDF include the elish framebuffer console and UniXNU menu; display runtime component GopFramebuffer is selected but not yet device-tested beyond firmware console."]
+procedure = ["Observed UEFI/UniXNU menu, DarwinBoot EBS bars, XNU root-mount panic and verified-root System checkpoint text on device photos via the internal panel."]
+findings = [
+  "Device photos show Project Silicium/UEFI log, UniXNU menu (4 entries, default xnu, timeout 3000 ms), green/blue/magenta bars and readable XNU panic/checkpoint text on the internal panel.",
+  "Firmware framebuffer console works, but XNU userspace presentation and backlight control remain unverified.",
+]
 completion = ["A known frame appears with correct geometry and colors, then userland presentation and backlight controls work."]
-limits = ["Host firmware-only image built; no device display evidence in this repository."]
-next_action = ["Verify UniXNU menu and XNU panic screen on device."]
-evidence = []
-
+limits = ["Firmware framebuffer console/menu/panic/checkpoint verified; XNU userspace display pipeline, GoP transfers and backlight control remain unverified."]
+next_action = ["Bring up XNU display/GOP and userspace presentation after Setup Assistant/Data path."]
+evidence = [
+  { kind = "device", reference = "docs/EVIDENCE.md", result = "Device photos show UEFI/UniXNU menu, DarwinBoot EBS bars and verified-root System root confirmed checkpoint screen on the internal panel.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/clean-boot.img", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
+]
 [[area]]
 id = "input"
 status = "planned"
@@ -172,30 +199,28 @@ id = "packaging"
 status = "device-verified"
 components = ["XnuPrelink", "DarwinBoot"]
 paths = ["scripts/*payload*", "scripts/*image*", "scripts/*flash*", "patches/**", "package/Kit.toml"]
-inputs = ["iPadOS 17.7.11 21H461 IPSW kernelcache and trust caches; local platform seed (not committed); target 6 GiB/128 GiB live FDT/GPT; host Linux toolchain built with scripts/linux/setup-toolchain.py."]
-configuration = ["board.toml [payload]/[payload.adt] uses target dram_size 0x180000000 and userdata LBAs 2686976..30640122; bootimg uses the 3 MiB SILICIUM_UEFI.fd (FD SHA-256 e5750944...) and dts/elish.dts; ABL initrd FAT suffix patches applied to core/DarwinBoot."]
+inputs = ["iPadOS 17.7.11 21H461 IPSW kernelcache and trust caches; local platform seed (not committed); target 6 GiB/128 GiB live FDT/GPT and userdata-root.img; host Linux toolchain built with scripts/linux/setup-toolchain.py; UEFI overlay fc40b8b9."]
+configuration = ["board.toml [payload]/[payload.adt] uses target dram_size 0x180000000 and userdata LBAs 2686976..30640122; bootimg uses clean 3 MiB SILICIUM_UEFI.fd (FD SHA-256 43ca39ae...) and dts/elish.dts; board.toml enables ELISH_UFS_HANDOFF_PROBE; patches include unixnu-build-support, unixnu-fat-initrd, darwinboot-fat-initrd and darwinboot-pages."]
 procedure = [
-  "Applied unixnu-fat-initrd.patch to UniXNU and darwinboot-fat-initrd.patch to drivers/DarwinBoot, rebuilt firmware and boot images.",
+  "Applied unixnu-fat-initrd.patch to UniXNU and darwinboot-fat-initrd.patch plus darwinboot-pages.patch to drivers/DarwinBoot, rebuilt firmware and boot images.",
   "Built stage-1 payload/boot.img for the target 6 GiB/128 GiB unit with trust cache and local platform seed.",
-  "Booted firmware-only probe, an initial pre-patch stage-1 image, and the final stage-1 boot.img RAM-only via Windows fastboot 37.0.0.",
-  "Built the offline verified-root variant (root-build/) from userdata-root.img and root-digests.bin; not booted on device.",
+  "Booted firmware-only probe, initial pre-patch stage-1 image, and final stage-1 boot.img RAM-only via Windows fastboot 37.0.0.",
+  "Built verified-root root-build artifacts from userdata-root.img, root-digests.bin and target geometry; rebuild after removing temporary DarwinBoot DBG prints; booted clean-boot.img RAM-only to the System/SystemOS/launchd checkpoint.",
 ]
 findings = [
   "Firmware-only probe: elish-uefi-probe.img, 651,264 bytes, SHA-256 53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd; device showed UniXNU menu and timed out/powered off (no payload entries).",
-  "XNU kernel.macho: 51,204,096 bytes, SHA-256 07e014ad455dd5783e705fa67ff0883e18791414bfb9de50c2df10966447a1fe; kernel.json loadable=false and runtime_qualified=false.",
-  "Final stage-1 payload.img: 67,108,864 bytes, SHA-256 5f0c23dcbe175792de6bb18cc0d915dde8f6aa04c43f4d9673036d50f08f7ba8; payload kernel ff684e5b...; ADT 6162f23b...; trust cache 7416ca...; fsck.fat clean.",
-  "Final stage-1 boot.img: 67,760,128 bytes, SHA-256 70d951a8fa507cb7406e3d3040c120773b4160050b59694179e722153d2e8270; FD e5750944...; device photos confirm UniXNU menu -> green EBS -> blue XNU entry -> magenta pre-MMU -> IOKitBSDInit root-mount panic.",
-  "Verified-root root-build: kernel 0b9df292...; payload 48f5b8b7...; boot 076c5486...; root-digests d33ea5be...; no Data seed; not device-tested.",
+  "Stage-1 kernel.macho: 51,204,096 bytes, SHA-256 07e014ad455dd5783e705fa67ff0883e18791414bfb9de50c2df10966447a1fe; final stage-1 payload 5f0c23dc... and boot 70d951a8... reached XNU IOKitBSDInit root-mount panic.",
+  "Clean verified-root kernel.macho: 51,253,248 bytes, SHA-256 e0302e0404b46bef0794ceb6405884496db637f46da0100d13d9a098e435da81; payload.img 8b247c9f77a0308dfe4355b9fa3f80ad46cae60d1aca605a873ef818ccb2479e; boot.img 46808c7af805071fbf73d79dc72aef557e1f895c8a998b66b0b4f8d8ab6133c9; FD 43ca39ae...; root-digests d33ea5be....",
+  "Device photo for clean boot.img shows elish System root confirmed, APFS UUID 04769D26-2CA0-4825-B443-E2E5F88300F2, System=/dev/disk3s1 verified=1, SystemOS=/dev/disk1s1 verified=1, PID 1 main: launchd @ElishUfs.cpp:781.",
 ]
 completion = ["Kernel and prelink succeed, payload contains all declared inputs, and the boot image matches the bootloader format and size limit."]
-limits = ["Stage-1 device execution verified through IOKitBSDInit root-mount panic; kernels are experimental (loadable=false); verified-root/Data paths require userdata install authorization; no partition write performed."]
-next_action = ["Obtain explicit authorization for a userdata root-policy test or prepare Data seed; otherwise continue read-only diagnostics."]
+limits = ["Stage-1 and verified-root read-only root/launchd checkpoint are device-verified via RAM-only boot; kernels are experimental (loadable=false); userspace/Setup Assistant, Data persistence and Android bootability (userdata prefix overwritten) remain untested; no fastboot flash or lock operation performed."]
+next_action = ["Prepare Data seed/Setup Assistant or restore the local userdata prefix before Android; continue with display/input/userspace bring-up."]
 evidence = [
   { kind = "host", reference = "docs/EVIDENCE.md", result = "Firmware-only Android v3 probe built: 651,264 bytes, SHA-256 53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd.", command = "./unixnu bootimg -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --fd .../SILICIUM_UEFI.fd --dtb .../hardware.dtb --output .../elish-uefi-probe.img", revision = "c438bf835fdcc14b28ef55a9ea6f1d4843aa068e" },
-  { kind = "host", reference = "docs/EVIDENCE.md", result = "Stage-1 kernel 07e014ad...; payload 5f0c23dc... (6 GiB/128 GiB ADT 6162f23b...); boot.img 70d951a8...; root-build payload 48f5b8b7...; boot 076c5486....", command = "./unixnu build payload ...; ./unixnu bootimg ...", revision = "709beb804b26fa5bdbbd5324807382613d01e3cb" },
-  { kind = "device", reference = "docs/EVIDENCE.md", result = "Windows fastboot accepted stage-1 boot.img (Sending OKAY 1.808 s, Booting OKAY 0.304 s). Photos show UEFI log, UniXNU menu 4 entries default xnu timeout 3000 ms, green/blue/magenta bands, then IOKitBSDInit.cpp:985 Failed to mount root device panic. RAM-only; no partition write.", command = "fastboot boot boot.img", revision = "709beb804b26fa5bdbbd5324807382613d01e3cb" },
+  { kind = "host", reference = "docs/EVIDENCE.md", result = "Clean verified-root artifacts: kernel e0302e04..., payload 8b247c9f..., boot 46808c7a...; FD 43ca39ae....", command = "./unixnu build firmware ...; ./unixnu build kernel ...; ./unixnu build payload --kernel .../root-build/kernel.macho --root-policies .../root/root-digests.bin --trust-cache .../trust/original-static-system.bundle --unique-chip-id dc23862e ...; ./unixnu bootimg ...", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
+  { kind = "device", reference = "docs/EVIDENCE.md", result = "Windows fastboot accepted clean-boot.img (Sending OKAY, Booting OKAY, no partition write); photo shows elish System root confirmed, System/SystemOS verified=1, PID 1 main: launchd.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/clean-boot.img", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
 ]
-
 [[area]]
 id = "diagnostics"
 status = "implemented"
@@ -203,15 +228,19 @@ components = []
 paths = ["scripts/check-*", "scripts/probe-*", "scripts/boot-elish-*.sh", "scripts/audit-*", "scripts/read-*", "scripts/prepare-*", "scripts/data/**", "package/tests/**", "package/*Tests*", "package/*Diagnostic*", "package/*Probe*", "package/Boot*", "package/linux-log/**", "unixnu.lock"]
 inputs = ["Identify the diagnostics hardware, resources and existing component interfaces for this board."]
 configuration = ["Record the board.toml fields, DTS properties and defconfig values used for diagnostics."]
-procedure = ["Added read-only probe-elish-device.sh (FDT magic/GPT signature validation and su fallback) and boot-elish-safe.sh (RAM-only fastboot boot wrapper, Windows fastboot path conversion from WSL); used them for the first device session."]
-findings = ["Device probe captured live FDT/GPT and target identity; fastboot boot device photos captured firmware probe, UniXNU menu and stage-1 XNU entry through IOKitBSDInit root-mount panic.", "Documented bootloader unlock/re-lock recovery and safety rules in docs/BOOTLOADER_SAFETY.md and docs/DEVICE_DAY_CHECKLIST.md; real fastboot reports unlocked while Android props are spoofed."]
+procedure = ["Added read-only probe-elish-device.sh (FDT magic/GPT signature validation and su fallback) and boot-elish-safe.sh (RAM-only fastboot boot wrapper, Windows fastboot path conversion from WSL); used them for the device sessions and verified-root boot validation."]
+findings = [
+  "Device probe captured live FDT/GPT and target identity; fastboot boot photos captured firmware probe, UniXNU menu, stage-1 XNU entry and verified-root System/SystemOS/launchd checkpoint.",
+  "Diagnostics localized the 9 MiB vroot hang to an allocation inside the FDT removed_region and confirmed sCR0 MemAttr variation (0x002f0406); temporary DBG prints were removed for the final clean build.",
+  "Documented bootloader unlock/re-lock recovery and safety rules in docs/BOOTLOADER_SAFETY.md and docs/DEVICE_DAY_CHECKLIST.md; real fastboot reports unlocked while Android props are spoofed.",
+]
 completion = ["Each claimed milestone has a reproducible command, a matching source/image revision and an accessible result."]
 limits = ["Device evidence recorded in docs/EVIDENCE.md; probe photos were user-supplied, no repo copy committed."]
-next_action = ["Keep scripts aligned with target-unit paths and future storage tests."]
+next_action = ["Keep scripts aligned with target-unit paths and future storage/Data tests; retain local backups until Android is restored."]
 evidence = [
   { kind = "host", reference = "docs/EVIDENCE.md", result = "Probe/wrapper scripts syntax checked and used to read FDT/GPT and send RAM-only boot images via Windows fastboot from WSL.", command = "scripts/probe-elish-device.sh --serial 9d42c558; scripts/boot-elish-safe.sh boot.img", revision = "709beb804b26fa5bdbbd5324807382613d01e3cb" },
+  { kind = "device", reference = "docs/EVIDENCE.md", result = "Fastboot boot of clean verified-root boot.img on serial 9d42c558 reached the verified-root launchd checkpoint; no partition write during test boot.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/clean-boot.img", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
 ]
-
 [[area]]
 id = "cellular"
 status = "not-applicable"
@@ -220,7 +249,7 @@ paths = ["board.toml", "porting.toml"]
 inputs = ["M2105K81AC is the Xiaomi Pad 5 Pro Wi-Fi SKU."]
 configuration = ["No cellular modem, SIM, baseband firmware or cellular data path is configured."]
 procedure = ["Keep enuma/5G modem support out of scope."]
-findings = ["The 5G enuma tablet is a different target.", "board.toml userdata geometry and DRAM values were updated from the connected Wi-Fi target (serial 9d42c558, 6 GiB/128 GiB); cellular remains out of scope."]
+findings = ["The 5G enuma tablet is a different target.", "board.toml userdata geometry and DRAM values were updated from the connected Wi-Fi target (serial 9d42c558, 6 GiB/128 GiB); board.toml also enables ELISH_UFS_HANDOFF_PROBE=TRUE for verified-root UFS routes; cellular remains out of scope."]
 completion = ["Not applicable to the Wi-Fi SKU."]
 limits = ["Cellular/baseband support is out of scope."]
 next_action = ["None."]

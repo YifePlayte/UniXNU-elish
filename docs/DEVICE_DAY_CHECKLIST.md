@@ -62,9 +62,10 @@ scripts/boot-elish-safe.sh /home/yifeplayte/git/UniXNU/out/elish/ipados-17.7.11-
 
 先根据 `probe` 导出的 `fdt.dtb` 核对 CPU 与两段 DRAM bank：
 
-- 若目标机与参考 8 GiB 布局一致（`0x80000000+0x3bb00000` 与 `0xc0000000+0x1c0000000`），当前 `dts/elish.dts` 的内存节点可直接使用；现有 `boot/boot.img`（stage-1）和 `root-build/boot.img`（verified-root，已含 `elish-ufs-root=1 elish-ram-only=75 elish-warm-reset=1 elish-launchd-checkpoint=1`）都不内嵌 DTB（`dtb_appended=false`），UEFI 从 bootloader 取得运行时 DTB，payload ADT 由仓库 DTS 生成。
-- 若目标机是 6 GiB 或其他布局：必须先修改 `dts/elish.dts` 的 memory 节点、`board.toml [payload] dram_size` / `[payload.adt] owned_memory_size` 和 `[userdata]` GPT 几何，再重新生成 payload 与 boot.img，不能直接沿用参考值。
-- 重新生成命令见 `docs/EVIDENCE.md`（payload 需要 `--trust-cache` 和 `--unique-chip-id`，bootimg 需要 `--fd`）。如果重新构建 payload/boot 时想保留 verified-root，使用 `--kernel .../root-build/kernel.macho` 并加 `--root-policies .../root/root-digests.bin` 及上述 kernel args；或重新构建 kernel 时设置 `UNIXNU_ELISH_ROOT_IMAGE=.../userdata-root.img`。
+- 目标机 `9d42c558` 已实测为 6 GiB/128 GiB：`dts/elish.dts` 已按 live FDT 更新，`board.toml [payload] dram_size = 0x180000000`、`[userdata]` 为 `2686976..30640122`。当前 `boot/boot.img`（stage-1）和 `root-build/boot.img`（verified-root，已含 `elish-ufs-root=1 elish-ram-only=75 elish-warm-reset=1 elish-launchd-checkpoint=1`）都不内嵌 DTB（`dtb_appended=false`），UEFI 从 bootloader 取得运行时 DTB，payload ADT 由仓库 DTS 生成。
+- 目标机已验证：`root-build/boot.img`（干净版 SHA-256 `46808c7af805071fbf73d79dc72aef557e1f895c8a998b66b0b4f8d8ab6133c9`，FD `43ca39ae...`，内核 `e0302e04...`）RAM-only 启动到 `elish System root confirmed` / `System=/dev/disk3s1 verified=1` / `SystemOS=/dev/disk1s1 verified=1` / `PID 1 main: launchd`。`userdata` 前缀已按授权写入 `userdata-root.img`，恢复 Android 前需用本地备份 `/tmp/opencode/elish-write-20261231/userdata-prefix-before.img` 回滚。
+- 若换到其他布局设备：必须先修改 `dts/elish.dts`、`board.toml` 和 `package/ElishUfs.cpp` 中的目标 GPT/LBA 常量，再重新生成 payload 与 boot.img，不能直接沿用参考值。
+- 重新生成命令见 `docs/EVIDENCE.md`（payload 需要 `--trust-cache` 和 `--unique-chip-id`，bootimg 需要 `--fd`；DarwinBoot 需要依次应用 `darwinboot-fat-initrd.patch` 和 `darwinboot-pages.patch`）。如果重新构建 payload/boot 时想保留 verified-root，使用 `--kernel .../root-build/kernel.macho` 并加 `--root-policies .../root/root-digests.bin` 及上述 kernel args；或重新构建 kernel 时设置 `UNIXNU_ELISH_ROOT_IMAGE=.../userdata-root.img`。
 
 然后再次用 `scripts/boot-elish-safe.sh .../boot/boot.img` 做 RAM-only 启动，观察是否到达 XNU 入口/panic 屏；任何测试失败后设备返回 Android/fastboot，不改分区、不锁定。
 

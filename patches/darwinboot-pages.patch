@@ -1,0 +1,98 @@
+diff --git a/DarwinBootPkg/Driver/DarwinBoot.c b/DarwinBootPkg/Driver/DarwinBoot.c
+--- a/DarwinBootPkg/Driver/DarwinBoot.c
++++ b/DarwinBootPkg/Driver/DarwinBoot.c
+@@ -119,15 +119,22 @@
+     goto Done;
+   }
+   *Size = (UINTN)Info->FileSize;
+-  *Data = AllocatePool (*Size);
+-  if (*Data == NULL) { Status = EFI_OUT_OF_RESOURCES; goto Done; }
++  {
++    EFI_PHYSICAL_ADDRESS  Buffer;
++    Status = gBS->AllocatePages (AllocateAnyPages, EfiBootServicesData, EFI_SIZE_TO_PAGES (*Size), &Buffer);
++    if (EFI_ERROR (Status)) { Status = EFI_OUT_OF_RESOURCES; goto Done; }
++    *Data = (VOID *)(UINTN)Buffer;
++  }
+   Actual = *Size;
+   Status = File->Read (File, &Actual, *Data);
+   if (!EFI_ERROR (Status) && (Actual != *Size)) { Status = EFI_DEVICE_ERROR; }
+ Done:
+   if (Info != NULL) { FreePool (Info); }
+   File->Close (File);
+-  if (EFI_ERROR (Status) && (*Data != NULL)) { FreePool (*Data); *Data = NULL; }
++  if (EFI_ERROR (Status) && (*Data != NULL)) {
++    gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)*Data, EFI_SIZE_TO_PAGES (*Size));
++    *Data = NULL;
++  }
+   return Status;
+ }
+ 
+@@ -769,10 +776,10 @@
+   VOID                            *Tree;
+   VOID                            *TrustCaches;
+   VOID                            *Addon;
+-  UINTN                           ImageSize;
+-  UINTN                           TreeSize;
+-  UINTN                           TrustCacheSize;
+-  UINTN                           AddonSize;
++  UINTN                           ImageSize = 0;
++  UINTN                           TreeSize = 0;
++  UINTN                           TrustCacheSize = 0;
++  UINTN                           AddonSize = 0;
+   CHAR16                          *TreePath;
+   UINTN                           Length;
+   UINTN                           Index;
+@@ -794,7 +801,7 @@
+   UINTN                           AddonOffset;
+   UINT64                          AddonAddress;
+   VOID                            *Policies;
+-  UINTN                           PolicySize;
++  UINTN                           PolicySize = 0;
+   UINTN                           PolicyOffset;
+   UINT64                          PolicyAddress;
+   DARWIN_BOOT_ARGS                *Args;
+@@ -1003,22 +1010,22 @@
+     CopyMem ((VOID *)(UINTN)TrustCacheAddress, TrustCaches, TrustCacheSize);
+     WriteUnaligned64 ((UINT64 *)(UINTN)(TreeAddress + TrustCacheOffset), TrustCacheAddress);
+     WriteUnaligned64 ((UINT64 *)(UINTN)(TreeAddress + TrustCacheOffset + 8), TrustCacheSize);
+-    FreePool (TrustCaches); TrustCaches = NULL;
++    gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)TrustCaches, EFI_SIZE_TO_PAGES (TrustCacheSize)); TrustCaches = NULL;
+   }
+   if (Addon != NULL) {
+     CopyMem ((VOID *)(UINTN)AddonAddress, Addon, AddonSize);
+     WriteUnaligned64 ((UINT64 *)(UINTN)(TreeAddress + AddonOffset), AddonAddress);
+     WriteUnaligned64 ((UINT64 *)(UINTN)(TreeAddress + AddonOffset + 8), AddonSize);
+-    FreePool (Addon); Addon = NULL;
++    gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)Addon, EFI_SIZE_TO_PAGES (AddonSize)); Addon = NULL;
+   }
+   if (Policies != NULL) {
+     CopyMem ((VOID *)(UINTN)PolicyAddress, Policies, PolicySize);
+     WriteUnaligned64 ((UINT64 *)(UINTN)(TreeAddress + PolicyOffset), PolicyAddress);
+     WriteUnaligned64 ((UINT64 *)(UINTN)(TreeAddress + PolicyOffset + 8), PolicySize);
+-    FreePool (Policies); Policies = NULL;
++    gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)Policies, EFI_SIZE_TO_PAGES (PolicySize)); Policies = NULL;
+   }
+-  FreePool (Image); Image = NULL;
+-  FreePool (Tree); Tree = NULL;
++  gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)Image, EFI_SIZE_TO_PAGES (ImageSize)); Image = NULL;
++  gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)Tree, EFI_SIZE_TO_PAGES (TreeSize)); Tree = NULL;
+   FreePool (TreePath); TreePath = NULL;
+   Root->Close (Root); Root = NULL;
+   // Every file is read; the block device is asked once more, and only for a tree that wants the record.
+@@ -1142,11 +1149,11 @@
+   return EFI_ABORTED;
+ Fail:
+   if (Root != NULL) { Root->Close (Root); }
+-  if (Image != NULL) { FreePool (Image); }
+-  if (Tree != NULL) { FreePool (Tree); }
+-  if (TrustCaches != NULL) { FreePool (TrustCaches); }
+-  if (Addon != NULL) { FreePool (Addon); }
+-  if (Policies != NULL) { FreePool (Policies); }
++  if (Image != NULL) { gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)Image, EFI_SIZE_TO_PAGES (ImageSize)); }
++  if (Tree != NULL) { gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)Tree, EFI_SIZE_TO_PAGES (TreeSize)); }
++  if (TrustCaches != NULL) { gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)TrustCaches, EFI_SIZE_TO_PAGES (TrustCacheSize)); }
++  if (Addon != NULL) { gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)Addon, EFI_SIZE_TO_PAGES (AddonSize)); }
++  if (Policies != NULL) { gBS->FreePages ((EFI_PHYSICAL_ADDRESS)(UINTN)Policies, EFI_SIZE_TO_PAGES (PolicySize)); }
+   if (TreePath != NULL) { FreePool (TreePath); }
+   if (Map != NULL) { FreePool (Map); }
+   if (Address != 0) { gBS->FreePages (Address, EFI_SIZE_TO_PAGES (Allocated)); }
