@@ -2,7 +2,7 @@
 
 小米平板 5 Pro Wi-Fi（`elish`，M2105K81AC，SM8250-AC）的 UniXNU 适配仓库。
 
-**当前阶段：P0 离线构建已开始。** 已在本地 Linux 主机构建出 `SILICIUM_UEFI.fd` 与固件-only 的 Android v3 `elish-uefi-probe.img`；尚未构建 XNU 内核/payload，也尚未进行真机验证。
+**当前阶段：P0 离线构建已推进到 XNU 内核、payload 与 `boot.img`（host 构建，`hardware_tested=false`）。** 已在本地 Linux 主机构建出 `SILICIUM_UEFI.fd`、固件-only `elish-uefi-probe.img`、`kernel.macho`、`payload.img` 与 `boot.img`；真机验证前仍需替换真实硬件 DTB 并连接 elish。
 
 - 调研与干净适配方案：[`docs/ELISH_RESEARCH_AND_PLAN.md`](docs/ELISH_RESEARCH_AND_PLAN.md)
 - 来源与许可证记录：[`docs/PROVENANCE.md`](docs/PROVENANCE.md)
@@ -32,7 +32,7 @@ cd /home/yifeplayte/git/UniXNU
   --uefi /home/yifeplayte/git/uefi-elish --edk2 /home/yifeplayte/git/uefi-elish/Mu_Basecore -j 8
 ```
 
-构建证据与哈希见 [`docs/EVIDENCE.md`](docs/EVIDENCE.md)。XNU/payload、设备启动与任何分区写入都尚未进行；开始设备工作前请先阅读方案中的证据规则与红线。
+构建证据与哈希见 [`docs/EVIDENCE.md`](docs/EVIDENCE.md)（含 XNU 内核、payload 与 `boot.img` 的本地构建命令）。设备启动与任何分区写入都尚未进行；开始设备工作前请先阅读方案中的证据规则与红线。
 
 ## CI 与加密产物
 

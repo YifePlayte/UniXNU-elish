@@ -4,7 +4,7 @@ schema_version = 1
 name = "elish"
 soc = "SM8250-AC"
 os_profile = "ipados-17.7.11-21H461"
-summary = "Xiaomi Pad 5 Pro Wi-Fi (elish, SM8250-AC). Clean format 2 device repository; initial host build of elish UEFI firmware and firmware-only boot image verified; device bring-up pending."
+summary = "Xiaomi Pad 5 Pro Wi-Fi (elish, SM8250-AC). Clean format 2 device repository; host build of elish UEFI firmware, XNU kernel, payload and boot image verified; device bring-up pending."
 
 [[area]]
 id = "configuration"
@@ -166,18 +166,29 @@ evidence = []
 
 [[area]]
 id = "packaging"
-status = "implemented"
+status = "host-verified"
 components = ["XnuPrelink", "DarwinBoot"]
 paths = ["scripts/*payload*", "scripts/*image*", "scripts/*flash*", "patches/**", "package/Kit.toml"]
-inputs = ["Identify the image assembly hardware, resources and existing component interfaces for this board."]
-configuration = ["Record the board.toml fields, DTS properties and defconfig values used for image assembly."]
-procedure = ["Built firmware-only Android v3 boot image with unixnu bootimg (empty ramdisk, placeholder ADT DTB; append_dtb=false)."]
-findings = ["Host build produced elish-uefi-probe.img (651,264 bytes, SHA-256 53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd)."]
+inputs = ["iPadOS 17.7.11 21H461 IPSW kernelcache and trust caches; local platform seed (not committed); host Linux toolchain built with scripts/linux/setup-toolchain.py."]
+configuration = ["board.toml [payload]/[payload.adt] and the OS profile prelink settings; bootimg uses the 3 MiB SILICIUM_UEFI.fd and placeholder DTB from dts/elish.dts."]
+procedure = [
+  "Built firmware-only Android v3 probe: unixnu bootimg with empty ramdisk and placeholder DTB.",
+  "Built XNU on Linux inside a user+mount namespace exposing the toolchain shims: ./unixnu build kernel -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish -j 8.",
+  "Built payload with --trust-cache trust/original-static-system.bundle and --unique-chip-id from /home/yifeplayte/.config/unixnu-elish/unique-chip-id.",
+  "Built boot/boot.img with unixnu bootimg from the firmware FD, placeholder DTB and payload.img.",
+]
+findings = [
+  "Firmware-only probe: elish-uefi-probe.img, 651,264 bytes, SHA-256 53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd.",
+  "XNU kernel.macho: 51,204,096 bytes, SHA-256 07e014ad455dd5783e705fa67ff0883e18791414bfb9de50c2df10966447a1fe; kernel.json loadable=false and runtime_qualified=false.",
+  "payload.img: 67,108,864 bytes, SHA-256 a45d476f59cbfdee8e20a8749e6bf5ec28a5fe79806649078373583208c83c10; payload kernel SHA-256 ff684e5b301e6dc00a5fb927046543881efe68043417a8724ac392d10484a415; ADT SHA-256 bf7391d993e205ca9eaecb0e47b1a1d33129d8df4fd0befedbd692a737f40cbf; trust cache SHA-256 7416ca4f8377146626bb284e2133c76bee6cb4e3ee0af5d648b186235a7323a7; fsck.fat clean.",
+  "boot.img: 67,760,128 bytes, SHA-256 610b809ecdc38a157b89745cb07c1f89cc0dfcd1d2de10522d2afd76b726642d; Android v3, 64 MiB ramdisk, dtb_appended=false, hardware_tested=false.",
+]
 completion = ["Kernel and prelink succeed, payload contains all declared inputs, and the boot image matches the bootloader format and size limit."]
-limits = ["Firmware-only probe, no XNU kernel/payload; hardware_tested=false."]
-next_action = ["Build XNU kernel/payload after external inputs are prepared."]
+limits = ["Host-verified only; kernel is an experimental candidate (loadable=false, runtime_qualified=false); hardware.dtb is a placeholder from dts/elish.dts; no Data seed/root policies; no device boot."]
+next_action = ["Replace the placeholder DTB with the real extracted elish FDT, review runtime qualification, then fastboot boot on an authorized elish unit."]
 evidence = [
   { kind = "host", reference = "docs/EVIDENCE.md", result = "Firmware-only Android v3 boot image built: 651,264 bytes, SHA-256 53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd; hardware_tested=false.", command = "./unixnu bootimg -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --fd .../SILICIUM_UEFI.fd --dtb .../hardware.dtb --output .../elish-uefi-probe.img" , revision = "c438bf835fdcc14b28ef55a9ea6f1d4843aa068e" },
+  { kind = "host", reference = "docs/EVIDENCE.md", result = "XNU kernel.macho SHA-256 07e014ad455dd5783e705fa67ff0883e18791414bfb9de50c2df10966447a1fe; payload.img SHA-256 a45d476f59cbfdee8e20a8749e6bf5ec28a5fe79806649078373583208c83c10; boot.img SHA-256 610b809ecdc38a157b89745cb07c1f89cc0dfcd1d2de10522d2afd76b726642d; hardware_tested=false.", command = "./unixnu build kernel ...; ./unixnu build payload --trust-cache ... --unique-chip-id ...; ./unixnu bootimg ... --output .../boot/boot.img", revision = "d13dca7680df8b49d7e47be617fa4486d4e6f02f" },
 ]
 
 [[area]]

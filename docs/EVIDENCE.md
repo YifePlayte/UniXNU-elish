@@ -66,7 +66,56 @@ All records below are host-side results unless explicitly marked device. No elis
   ```
 - The running workflow was cancelled and no raw artifact was produced before the encryption change.
 
+### IPSW kernelcache
+
+- `./unixnu ipsw fetch -D /home/yifeplayte/git/UniXNU-elish` extracted `out/ipsw/21H461/kernelcache.decompressed` (46,415,872 bytes), SHA-256 `f18b4df865405f2a287b84977d7aca745e056d656d9fc9df1662970ce2969de7`, matching the profile pin. The same run extracted the `j120ap` DeviceTree and both trust caches.
+
+### Local Linux toolchain and XNU kernel build
+
+- Toolchain built at `/home/yifeplayte/.local/unixnu-linux` with `scripts/linux/setup-toolchain.py` in user mode (no root package installation; shims under the prefix): patched LLVM/clang with `llvm-xnu-builtin-type.patch`, libdispatch, cctools-port `ld`/Mach-O tools, migcom, iig, `xnu-host-cc`, and `lzfse`. Host clang: `/usr/bin/clang` 23.1.5; host packages already present: flex, bison, cmake, ninja, libclang, libbsd, uuid, OpenSSL.
+- Because XNU's makefiles hardcode `/usr/bin/xcrun`, `/usr/bin/plutil`, `/usr/bin/codesign` and `SETUP/config/doconf` uses `/bin/csh`, the build ran inside a user+mount namespace (`unshare -rm`) with a private `/usr/bin` overlay providing those shims and `csh` (tcsh). No system files were modified. The local core checkout also has a small uncommitted `kernel.py` fallback for a missing `/usr/bin/xcrun`; the device repository is unchanged.
+- Command (inside the namespace, with `UNIXNU_TOOLCHAIN=/home/yifeplayte/.local/unixnu-linux` and `PATH` containing `~/.local/bin` and the toolchain):
+  ```sh
+  cd /home/yifeplayte/git/UniXNU
+  ./unixnu build kernel -D /home/yifeplayte/git/UniXNU-elish \
+    --uefi /home/yifeplayte/git/uefi-elish -j 8
+  ```
+- Result: `out/elish/ipados-17.7.11-21H461/elish/kernel/kernel.macho`, 51,204,096 bytes, SHA-256 `07e014ad455dd5783e705fa67ff0883e18791414bfb9de50c2df10966447a1fe`; native kernel SHA-256 `7a38e99d6d5b61c7594adf5c1dfccda918461af2b9446c60ffec73482daa53e0`; original kernelcache SHA-256 `f18b4df865405f2a287b84977d7aca745e056d656d9fc9df1662970ce2969de7`.
+- `kernel.json`: `loadable=false`, `instruction_relocation_complete=false`, `abi_qualified=false`, `register_dataflow_qualified=false`, `runtime_qualified=false`; `prelink.log`: `Experimental candidate: 51204096 bytes; executable bytes unchanged; runtime unqualified`. This is a host-built experimental candidate, not a device-qualified kernel.
+- Note: the driver's first bootstrap pass stops at link without the archive inputs (as designed); once compile records and kernel headers exist, it builds the component archives and the full kernel with the selected archives, then prelinks. The full `./unixnu build kernel` invocation exited 0.
+
+### Payload
+
+- Command:
+  ```sh
+  cd /home/yifeplayte/git/UniXNU
+  ./unixnu build payload -D /home/yifeplayte/git/UniXNU-elish \
+    --uefi /home/yifeplayte/git/uefi-elish \
+    --trust-cache /home/yifeplayte/git/UniXNU/out/elish/ipados-17.7.11-21H461/elish/trust/original-static-system.bundle \
+    --unique-chip-id "$(cat /home/yifeplayte/.config/unixnu-elish/unique-chip-id)" -j 8
+  ```
+- The platform seed is generated locally (8 hex digits, mode 600) at `/home/yifeplayte/.config/unixnu-elish/unique-chip-id`; it is not committed.
+- Output: `out/elish/ipados-17.7.11-21H461/elish/payload/payload.img`, 67,108,864 bytes, SHA-256 `a45d476f59cbfdee8e20a8749e6bf5ec28a5fe79806649078373583208c83c10`; payload kernel SHA-256 `ff684e5b301e6dc00a5fb927046543881efe68043417a8724ac392d10484a415` (panic-screen entry probe patched into a copy); ADT SHA-256 `bf7391d993e205ca9eaecb0e47b1a1d33129d8df4fd0befedbd692a737f40cbf`; trust cache SHA-256 `7416ca4f8377146626bb284e2133c76bee6cb4e3ee0af5d648b186235a7323a7`.
+- Payload contains `EFI/UniXNU/Payloads/{kernel.macho,kernel.macho.adt,kernel.macho.trustcache}` and `EFI/UniXNU/unixnu.toml`; `fsck.fat -vn` reported 8 files, no errors; no Data ramdisk is included (`data_ramdisk_sha256=null`).
+
+### XNU boot image
+
+- Command:
+  ```sh
+  cd /home/yifeplayte/git/UniXNU
+  ./unixnu bootimg -D /home/yifeplayte/git/UniXNU-elish \
+    --uefi /home/yifeplayte/git/uefi-elish \
+    --fd /home/yifeplayte/git/uefi-elish/Build/elishPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd \
+    --output /home/yifeplayte/git/UniXNU/out/elish/ipados-17.7.11-21H461/elish/boot/boot.img
+  ```
+- Output: `boot.img`, 67,760,128 bytes, SHA-256 `610b809ecdc38a157b89745cb07c1f89cc0dfcd1d2de10522d2afd76b726642d`; Android header v3, gzip kernel (BootShim + UEFI FD), 64 MiB payload ramdisk, `dtb_appended=false`, `hardware_tested=false`.
+- `boot.json`: firmware FD SHA-256 `00462de95518aa7f33c5c73ec472c3ca9513b76310227e261eac96941022bc86`; DTB SHA-256 `c1479901a76f6fc8c6f6cb39d0a5b57f0ce39598880dcbfe34956145ec368ce8` (generated from `dts/elish.dts`, a build-time placeholder; the real extracted elish FDT is still required before device boot).
+- The boot image was rebuilt deterministically to the same SHA-256. No partition was written and no device boot was attempted.
+
+### CI kernel workflow status
+
+- The iDroid macOS guest failed twice before running the build command: `ikernel exited unexpectedly after 4s`, `reboot(0xc00) from pid 1: restart`, `pid 1 (/sbin/launchd) exits, status 0x5200`. No artifact was produced. The encrypted-artifact steps remain in place for when the guest works; the local Linux build above produced the kernel.
+
 ### Not done yet
 
-- XNU kernel/payload build: requires iPadOS 17.7.11 `21H461` IPSW/kernelcache, platform seed and trust cache; not present on this host at the time of this record.
-- Device boot: no elish connected; G0 (UniXNU menu → DarwinBoot EBS → XNU entry) and G1 (home screen/touch) require real-device verification.
+- Device boot: no physical elish connected (ADB shows only local emulators); real hardware DTB, Data seed/root policies, and runtime qualification are still pending. G0 (UniXNU menu → DarwinBoot EBS → XNU entry) and G1 (home screen/touch) require real-device verification.
