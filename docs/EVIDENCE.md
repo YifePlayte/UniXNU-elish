@@ -49,6 +49,12 @@ All records below are host-side results unless explicitly marked device. No elis
 - SHA-256: `53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd`
 - Not yet device-tested. This image only carries BootShim + UEFI firmware; it does not carry XNU or an iPadOS payload.
 
+### Trust cache bundle
+
+- Source members extracted locally from the pinned `21H461` IPSW: `044-76040-038.dmg.trustcache` (2478 entries) and `044-76034-038.dmg.trustcache` (76 entries).
+- Command: `python3 /home/yifeplayte/git/UniXNU/scripts/bundle-ipsw-trust.py <out>/trust/original-static-system.bundle <static> <system>`
+- Result: 61,356 bytes, SHA-256 `7416ca4f8377146626bb284e2133c76bee6cb4e3ee0af5d648b186235a7323a7` (matches the board allow-list). This is a local build input and is not committed.
+
 ### CI artifacts and encryption
 
 - `kernel-build.yml` and `package.yml` do **not** upload raw `kernel.macho`, `payload.img`, `boot.img` or logs containing proprietary Apple code. They pack the outputs into a tarball, encrypt it with `openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 200000 -salt` using the repository secret `UNIXNU_ARTIFACT_KEY`, and upload only the `.tar.gz.enc` artifact (1-day retention).
