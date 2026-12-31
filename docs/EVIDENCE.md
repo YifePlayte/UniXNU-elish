@@ -127,8 +127,6 @@ All records below are host-side results unless explicitly marked device. No elis
   - `kernel.macho`: 51,253,248 bytes, SHA-256 `0b9df2924cbe3333cf73ab734154ebb43c35e9673fdfc8ee2a3822e49985ea20` (`loadable=false`, `runtime_qualified=false`).
   - `payload.img`: 67,108,864 bytes, SHA-256 `21a4f03d3e0d64e943519b2fc0f7b7ba1db6858f19d33b99efb4c5f9dcfb79a0`; payload kernel SHA-256 `a5dcf11dd9886a97824c1748437118d1f26daed02b3659bf05513d0ba0545013`; ADT SHA-256 `e6b72ab68767da0f96b6f36fc7520f2600c74ed500a95ae0230bb17ec4ad06f7`; contains `kernel.macho.vroot` (9,160,832 bytes) and `kernel.macho.trustcache`; `fsck.fat -vn` clean.
   - `boot.img`: 67,760,128 bytes, SHA-256 `906f0a1ab71d3e4a8417b6f5b2da70a0c374c86dce14b95687eb82e3db177fad`; kernel args `elish-ufs-root=1 elish-ram-only=75 elish-warm-reset=1 elish-launchd-checkpoint=1` plus board args; `dtb_appended=false`, `hardware_tested=false`. No Data seed is included.
-- Stock fastboot ROM (`elish_images_OS1.0.2.0.TKYCNXM_20240507.0000.00_13.0_cn_f8476ce7cc.tgz`, expected 5,382,244,459 bytes, MD5 `f8476ce7cc2f9a87276bb62398903b2f`) is downloading to `/tmp/opencode/stock/` for offline boot/vendor_boot/dtbo/touch-firmware extraction when complete; it is not in Git.
-
 ### Device-session offline preparation
 
 - Added `scripts/probe-elish-device.sh` (read-only ADB probe: props, live `/sys/firmware/fdt`, GPT primary/backup, `/proc/iomem`, memory/UFS geometry; no device writes) and `scripts/boot-elish-safe.sh` (RAM-only `fastboot boot` wrapper that refuses flash/erase/lock and checks product/unlock state where the bootloader supports it).
