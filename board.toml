@@ -20,11 +20,12 @@ memory_map = "runtime-managed"
 userdata_geometry = "verified"
 uefi_platform = "ready"
 
-# Read from /dev/block/sda GPT over root ADB. The 4 KiB logical block size and
-# both GPT copies were validated against their CRCs on 2026-11-23.
+# Read from /dev/block/sda GPT over root ADB on the target unit (serial 9d42c558,
+# 128 GiB variant) on 2026-12-31. The 4 KiB logical block size and both GPT copies
+# were validated against their CRCs; userdata is LBA 2686976..30640122.
 [userdata]
-first_lba = 6619136
-last_lba = 61870314
+first_lba = 2686976
+last_lba = 30640122
 lba_bytes = 4096
 
 [kernel]
@@ -121,7 +122,7 @@ loader = "firmware"
 tools = true
 # The DTS exposes the measured DRAM envelope. DarwinBoot derives usable pages
 # from the live UEFI map and writes exclusions for XNU at handoff.
-dram_size = "0x200000000"
+dram_size = "0x180000000"
 # Automatically start the only XNU entry after the UEFI menu countdown.
 timeout = 3
 boot_menu_theme = "oc-like"

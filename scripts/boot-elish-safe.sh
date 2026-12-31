@@ -75,9 +75,15 @@ if [ -z "$UNLOCKED" ]; then
     fi
 fi
 
+BOOT_IMAGE="$IMAGE"
+case "$FASTBOOT" in
+    *.exe|*.EXE) BOOT_IMAGE="$(wslpath -w "$IMAGE")" ;;
+esac
+
 echo "serial: $SERIAL"
 echo "product: $PRODUCT"
 echo "image: $IMAGE ($(stat -c '%s' "$IMAGE") bytes)"
+echo "fastboot image path: $BOOT_IMAGE"
 sha256sum "$IMAGE"
 echo "NOTE: only 'fastboot boot' will be issued; no partition is written and no lock state is changed."
-fb boot "$IMAGE"
+fb boot "$BOOT_IMAGE"

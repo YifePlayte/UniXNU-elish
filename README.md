@@ -2,7 +2,7 @@
 
 小米平板 5 Pro Wi-Fi（`elish`，M2105K81AC，SM8250-AC）的 UniXNU 适配仓库。
 
-**当前阶段：P0 离线构建已推进到 XNU 内核、payload 与 `boot.img`（host 构建，`hardware_tested=false`）。** 已在本地 Linux 主机构建出 `SILICIUM_UEFI.fd`、固件-only `elish-uefi-probe.img`、`kernel.macho`、`payload.img` 与 `boot.img`；真机验证前仍需替换真实硬件 DTB 并连接 elish。
+**当前阶段：P0 阶段 1 已通过真机验证。** 6 GiB/128 GiB 的 `elish`（serial `9d42c558`）通过 `fastboot boot` 正常进入 UEFI/UniXNU 菜单、DarwinBoot EBS、XNU 入口与 pre-MMU 标记，并到达 `IOKitBSDInit.cpp:985 Failed to mount root device` panic（尚未安装 root 介质，属预期）；全程仅 RAM 启动，未写任何分区。下一阶段需要 root/System 介质（涉及 userdata 写入，需单独授权）。
 
 - 调研与干净适配方案：[`docs/ELISH_RESEARCH_AND_PLAN.md`](docs/ELISH_RESEARCH_AND_PLAN.md)
 - Bootloader 安全与误锁恢复：[`docs/BOOTLOADER_SAFETY.md`](docs/BOOTLOADER_SAFETY.md)
@@ -34,7 +34,14 @@ cd /home/yifeplayte/git/UniXNU
   --uefi /home/yifeplayte/git/uefi-elish --edk2 /home/yifeplayte/git/uefi-elish/Mu_Basecore -j 8
 ```
 
-构建证据与哈希见 [`docs/EVIDENCE.md`](docs/EVIDENCE.md)（含 XNU 内核、payload 与 `boot.img` 的本地构建命令）。设备启动与任何分区写入都尚未进行；开始设备工作前请先阅读方案中的证据规则与红线。
+构建 XNU/payload/boot 前需要先把设备仓的两个 FAT initrd 补丁应用到核心与 DarwinBoot（详见 `docs/EVIDENCE.md`）：
+
+```sh
+git -C /home/yifeplayte/git/UniXNU apply /home/yifeplayte/git/UniXNU-elish/patches/unixnu-fat-initrd.patch
+git -C /home/yifeplayte/git/UniXNU/drivers/DarwinBoot apply /home/yifeplayte/git/UniXNU-elish/patches/darwinboot-fat-initrd.patch
+```
+
+构建证据与哈希见 [`docs/EVIDENCE.md`](docs/EVIDENCE.md)。阶段 1 已真机验证通过；任何分区写入仍尚未进行；开始设备工作前请先阅读方案中的证据规则与红线。
 
 ## CI 与加密产物
 

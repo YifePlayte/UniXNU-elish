@@ -29,7 +29,7 @@ dump_file() {
         return 0
     fi
     rm -f "$local"
-    if adb_cmd exec-out "su -c \"cat '$remote'\"" > "$local" 2>/dev/null && [ -s "$local" ]; then
+    if adb_cmd exec-out su -c "cat '$remote'" > "$local" 2>/dev/null && [ -s "$local" ]; then
         return 0
     fi
     rm -f "$local"
@@ -57,6 +57,15 @@ shell 'cat /proc/partitions' > "$OUT/partitions.txt" 2>&1 || true
 shell 'ls -l /dev/block/by-name' > "$OUT/by-name.txt" 2>&1 || true
 shell 'blockdev --getsize64 /dev/block/sda; blockdev --getss /dev/block/sda' > "$OUT/ufs-sda.txt" 2>&1 || true
 shell 'dumpsys battery' > "$OUT/battery.txt" 2>&1 || true
+if adb_cmd shell 'su -c id' > "$OUT/id-root.txt" 2>&1; then
+    adb_cmd shell 'su -c "cat /proc/cmdline"' > "$OUT/cmdline.txt" 2>&1 || true
+    adb_cmd shell 'su -c "cat /proc/iomem"' > "$OUT/iomem.txt" 2>&1 || true
+    adb_cmd shell 'su -c "cat /proc/partitions"' > "$OUT/partitions.txt" 2>&1 || true
+    adb_cmd shell 'su -c "ls -l /dev/block/by-name"' > "$OUT/by-name.txt" 2>&1 || true
+    adb_cmd shell 'su -c "blockdev --getsize64 /dev/block/sda; blockdev --getss /dev/block/sda"' > "$OUT/ufs-sda.txt" 2>&1 || true
+else
+    rm -f "$OUT/id-root.txt"
+fi
 
 for prop in ro.product.device ro.product.model ro.build.fingerprint ro.boot.flash.locked ro.boot.vbmeta.device_state ro.boot.verifiedbootstate ro.boot.slot_suffix; do
     value="$(shell "getprop $prop" 2>/dev/null | tr -d '\r' || true)"
@@ -79,7 +88,7 @@ dump_dd() {
         return 0
     fi
     rm -f "$local"
-    if adb_cmd exec-out "su -c \"$command\"" > "$local" 2>/dev/null && is_gpt "$local"; then
+    if adb_cmd exec-out su -c "$command" > "$local" 2>/dev/null && is_gpt "$local"; then
         return 0
     fi
     rm -f "$local"
