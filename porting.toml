@@ -1,0 +1,209 @@
+schema_version = 1
+
+[device]
+name = "elish"
+soc = "SM8250-AC"
+os_profile = "ipados-17.7.11-21H461"
+summary = "Xiaomi Pad 5 Pro Wi-Fi (elish, SM8250-AC). Clean format 2 device repository; initial host build of elish UEFI firmware and firmware-only boot image verified; device bring-up pending."
+
+[[area]]
+id = "configuration"
+status = "implemented"
+components = ["ArmDTPlatform", "ArmCpu", "SoftwareAES", "XnuPrelink", "DarwinBoot"]
+paths = ["board.toml", "feeds.toml", "configs/**", ".gitmodules", ".github/**", ".gitignore"]
+inputs = ["elish Wi-Fi target M2105K81AC, SM8250-AC, iPadOS 17.7.11 21H461 (iPad7,1 / J120AP)."]
+configuration = ["board.toml, feeds.toml, configs/elish_defconfig, dts/elish.dts and patches/xnu/series resolve against UniXNU e7bddb9 + SM8250 common 166235ec."]
+procedure = ["Ran unixnu defconfig, status --json, tree and release --check --no-deps; 64 patches resolved."]
+findings = ["The build-relevant source files were imported from crystalWinter666/UniXNU-elish@244061c with provenance; this repository has a new history."]
+completion = ["All source pins resolve; every selected component has a record; status shows the intended overrides and patch order."]
+limits = ["DRAM/userdata values are reference values from the 8 GiB/256 GiB source unit until the target unit is probed."]
+next_action = ["Probe the target unit and replace reference values before any persistent write."]
+evidence = [
+  { kind = "host", reference = "docs/EVIDENCE.md", result = "defconfig/status/tree passed; release --check resolved 64 patches; porting-record and static preflight passed.", command = "./unixnu release --check --no-deps --os ipados-17.7.11-21H461 -D /home/yifeplayte/git/UniXNU-elish" },
+]
+
+[[area]]
+id = "firmware"
+status = "implemented"
+components = ["DarwinBoot"]
+paths = ["proprietary-files.txt", "scripts/extract-files.py", "scripts/gen-touch-firmware.py"]
+inputs = ["elishPkg from crystalWinter666/uefi-elish@1ea56040 over uefi-sheng 66421cb7; public Device-Binaries pipa EnvDxe/SmemDxe; Gic-Spurious patch."]
+configuration = ["board.toml [firmware] selects elish.dsc and 3 MiB DEBUG_CLANGPDB FD."]
+procedure = ["Built firmware on Linux with clang 23: ./unixnu build firmware -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --edk2 /home/yifeplayte/git/uefi-elish/Mu_Basecore -j 8."]
+findings = ["Host build produced SILICIUM_UEFI.fd (3,145,728 bytes, SHA-256 00462de95518aa7f33c5c73ec472c3ca9513b76310227e261eac96941022bc86). Device boot has not been verified in this repository."]
+completion = ["Firmware image builds; device entry, framebuffer and memory handoff require real-device verification."]
+limits = ["No device is connected; runtime memory ownership and boot acceptance remain unverified."]
+next_action = ["Fastboot-boot the firmware-only image on an authorized elish unit."]
+evidence = [
+  { kind = "host", reference = "docs/EVIDENCE.md", result = "SILICIUM_UEFI.fd built: 3,145,728 bytes, SHA-256 00462de95518aa7f33c5c73ec472c3ca9513b76310227e261eac96941022bc86.", command = "./unixnu build firmware -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --edk2 /home/yifeplayte/git/uefi-elish/Mu_Basecore -j 8" },
+]
+
+[[area]]
+id = "cpu"
+status = "planned"
+components = []
+paths = ["package/CpuFreq*", "scripts/*armcpu*"]
+inputs = ["Identify the cpu and interrupts hardware, resources and existing component interfaces for this board."]
+configuration = ["Record the board.toml fields, DTS properties and defconfig values used for cpu and interrupts."]
+procedure = ["Follow the cpu and interrupts stage in the porting guide and record the actual commands."]
+findings = ["Collect the first cpu and interrupts observation, its cause when established, and the resulting implementation decision."]
+completion = ["Every enabled CPU reaches its entry checkpoint and timer/IPI handling works on each enabled CPU."]
+limits = ["No per-core XNU bring-up verified in this repository."]
+next_action = ["Verify CPU entry and timer/IPI on device."]
+evidence = []
+
+[[area]]
+id = "memory"
+status = "planned"
+components = []
+paths = ["dts/**", "package/*Smmu*", "package/*Memory*", "scripts/*smmu*", "scripts/*memory*"]
+inputs = ["Identify the memory and dma hardware, resources and existing component interfaces for this board."]
+configuration = ["Record the board.toml fields, DTS properties and defconfig values used for memory and dma."]
+procedure = ["Follow the memory and dma stage in the porting guide and record the actual commands."]
+findings = ["Collect the first memory and dma observation, its cause when established, and the resulting implementation decision."]
+completion = ["All handoff regions are accounted for and each enabled DMA engine accesses its allocated range with the documented cache policy."]
+limits = ["Runtime UEFI/XNU memory ownership unverified in this repository."]
+next_action = ["Capture UEFI memory map and XNU handoff on device."]
+evidence = []
+
+[[area]]
+id = "storage"
+status = "planned"
+components = []
+paths = ["drivers/ShengUfs", "scripts/*ufs*", "scripts/*storage*", "scripts/*userdata*", "scripts/*root*"]
+inputs = ["Identify the storage and root hardware, resources and existing component interfaces for this board."]
+configuration = ["Record the board.toml fields, DTS properties and defconfig values used for storage and root."]
+procedure = ["Follow the storage and root stage in the porting guide and record the actual commands."]
+findings = ["Collect the first storage and root observation, its cause when established, and the resulting implementation decision."]
+completion = ["Host: register, clock, link and SMMU facts match the board inventory.", "Reads: SCSI capacity, GPT and known blocks are correct; OS/SystemOS windows stay within userdata.", "Root: the configured volume mounts and launchd starts. Persistence: writes survive reboot within the allocated Data region."]
+limits = ["UFS root/Data not verified in this repository; no partition write authorized."]
+next_action = ["Verify read-only UFS root and RAM Data on device before enabling persistence."]
+evidence = []
+
+[[area]]
+id = "display"
+status = "planned"
+components = []
+paths = ["package/*Display*", "package/*Framebuffer*", "package/*Backlight*", "package/AppleARMBacklight.cpp", "package/GeniI2c*", "scripts/*display*", "scripts/*gop*", "scripts/*framebuffer*"]
+inputs = ["Identify the display hardware, resources and existing component interfaces for this board."]
+configuration = ["Record the board.toml fields, DTS properties and defconfig values used for display."]
+procedure = ["Follow the display stage in the porting guide and record the actual commands."]
+findings = ["Collect the first display observation, its cause when established, and the resulting implementation decision."]
+completion = ["A known frame appears with correct geometry and colors, then userland presentation and backlight controls work."]
+limits = ["Host firmware-only image built; no device display evidence in this repository."]
+next_action = ["Verify UniXNU menu and XNU panic screen on device."]
+evidence = []
+
+[[area]]
+id = "input"
+status = "planned"
+components = []
+paths = ["drivers/ShengHidInput", "drivers/ShengNovatekTouch", "package/*Touch*", "package/*Button*", "scripts/*touch*", "scripts/*hid*"]
+inputs = ["Identify the input hardware, resources and existing component interfaces for this board."]
+configuration = ["Record the board.toml fields, DTS properties and defconfig values used for input."]
+procedure = ["Follow the input stage in the porting guide and record the actual commands."]
+findings = ["Collect the first input observation, its cause when established, and the resulting implementation decision."]
+completion = ["Touches map to the display, simultaneous contacts keep stable IDs, release events arrive, and buttons produce expected HID reports."]
+limits = ["Touch code is imported for later bring-up; no device evidence in this repository."]
+next_action = ["Verify physical touch on device."]
+evidence = []
+
+[[area]]
+id = "gpu"
+status = "planned"
+components = []
+paths = ["package/*Gpu*", "package/*Gmu*", "package/*Adreno*", "scripts/*adreno*", "scripts/*gpu*", "scripts/*metal*", "scripts/*turnip*", "scripts/*air*"]
+inputs = ["Identify the gpu hardware, resources and existing component interfaces for this board."]
+configuration = ["Record the board.toml fields, DTS properties and defconfig values used for gpu."]
+procedure = ["Follow the gpu stage in the porting guide and record the actual commands."]
+findings = ["Collect the first gpu observation, its cause when established, and the resulting implementation decision."]
+completion = ["GPU submissions complete, mapping/fence handling is correct, a known image renders, and the selected Metal client presents it."]
+limits = ["No GPU implementation selected for the initial attempt."]
+next_action = ["Defer to P4 after basic bring-up."]
+evidence = []
+
+[[area]]
+id = "network"
+status = "planned"
+components = []
+paths = ["drivers/Ath12kWifi", "package/*Wifi*", "package/MhiBoot*", "scripts/*wifi*", "scripts/*mhi*"]
+inputs = ["Identify the network hardware, resources and existing component interfaces for this board."]
+configuration = ["Record the board.toml fields, DTS properties and defconfig values used for network."]
+procedure = ["Follow the network stage in the porting guide and record the actual commands."]
+findings = ["Collect the first network observation, its cause when established, and the resulting implementation decision."]
+completion = ["Scanning, association, address configuration and sustained receive/transmit traffic pass with the selected firmware."]
+limits = ["No wireless driver selected for the initial attempt."]
+next_action = ["Defer to P3."]
+evidence = []
+
+[[area]]
+id = "audio"
+status = "planned"
+components = []
+paths = ["package/*Adsp*", "package/*Audio*", "package/*Gpr*", "package/QcomGlink*", "package/QcomMdt*", "package/QcomSmem*", "package/QcomSmp2p*", "scripts/*adsp*", "scripts/*audio*", "scripts/*gpr*"]
+inputs = ["Identify the audio hardware, resources and existing component interfaces for this board."]
+configuration = ["Record the board.toml fields, DTS properties and defconfig values used for audio."]
+procedure = ["Follow the audio stage in the porting guide and record the actual commands."]
+findings = ["Collect the first audio observation, its cause when established, and the resulting implementation decision."]
+completion = ["Each declared route carries the selected audio format through playback or capture and handles start/stop correctly."]
+limits = ["No audio implementation selected for the initial attempt."]
+next_action = ["Defer to P3."]
+evidence = []
+
+[[area]]
+id = "power"
+status = "planned"
+components = []
+paths = ["package/*Battery*", "package/*Battmgr*", "package/*Power*", "package/*PlatformPower*", "package/QcomQmp*", "package/QcomRpmh*", "package/QcomScm.h", "scripts/*power*", "scripts/*battery*", "scripts/*pmgr*"]
+inputs = ["Identify the power hardware, resources and existing component interfaces for this board."]
+configuration = ["Record the board.toml fields, DTS properties and defconfig values used for power."]
+procedure = ["Follow the power stage in the porting guide and record the actual commands."]
+findings = ["Collect the first power observation, its cause when established, and the resulting implementation decision."]
+completion = ["Declared power controls and battery readings match observations; each claimed sleep/resume transition restores its dependent peripherals."]
+limits = ["No power/battery implementation selected for the initial attempt."]
+next_action = ["Defer to P2."]
+evidence = []
+
+[[area]]
+id = "packaging"
+status = "implemented"
+components = ["XnuPrelink", "DarwinBoot"]
+paths = ["scripts/*payload*", "scripts/*image*", "scripts/*flash*", "patches/**", "package/Kit.toml"]
+inputs = ["Identify the image assembly hardware, resources and existing component interfaces for this board."]
+configuration = ["Record the board.toml fields, DTS properties and defconfig values used for image assembly."]
+procedure = ["Built firmware-only Android v3 boot image with unixnu bootimg (empty ramdisk, placeholder ADT DTB; append_dtb=false)."]
+findings = ["Host build produced elish-uefi-probe.img (651,264 bytes, SHA-256 53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd)."]
+completion = ["Kernel and prelink succeed, payload contains all declared inputs, and the boot image matches the bootloader format and size limit."]
+limits = ["Firmware-only probe, no XNU kernel/payload; hardware_tested=false."]
+next_action = ["Build XNU kernel/payload after external inputs are prepared."]
+evidence = [
+  { kind = "host", reference = "docs/EVIDENCE.md", result = "Firmware-only Android v3 boot image built: 651,264 bytes, SHA-256 53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd; hardware_tested=false.", command = "./unixnu bootimg -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --fd .../SILICIUM_UEFI.fd --dtb .../hardware.dtb --output .../elish-uefi-probe.img" },
+]
+
+[[area]]
+id = "diagnostics"
+status = "planned"
+components = []
+paths = ["scripts/check-*", "scripts/probe-*", "scripts/audit-*", "scripts/read-*", "scripts/prepare-*", "scripts/data/**", "package/tests/**", "package/*Tests*", "package/*Diagnostic*", "package/*Probe*", "package/Boot*", "package/linux-log/**", "unixnu.lock"]
+inputs = ["Identify the diagnostics hardware, resources and existing component interfaces for this board."]
+configuration = ["Record the board.toml fields, DTS properties and defconfig values used for diagnostics."]
+procedure = ["Follow the diagnostics stage in the porting guide and record the actual commands."]
+findings = ["Collect the first diagnostics observation, its cause when established, and the resulting implementation decision."]
+completion = ["Each claimed milestone has a reproducible command, a matching source/image revision and an accessible result."]
+limits = ["Only host build checks performed; no device evidence yet."]
+next_action = ["Record device evidence after authorized fastboot boot."]
+evidence = []
+
+[[area]]
+id = "cellular"
+status = "not-applicable"
+components = []
+paths = ["board.toml", "porting.toml"]
+inputs = ["M2105K81AC is the Xiaomi Pad 5 Pro Wi-Fi SKU."]
+configuration = ["No cellular modem, SIM, baseband firmware or cellular data path is configured."]
+procedure = ["Keep enuma/5G modem support out of scope."]
+findings = ["The 5G enuma tablet is a different target."]
+completion = ["Not applicable to the Wi-Fi SKU."]
+limits = ["Cellular/baseband support is out of scope."]
+next_action = ["None."]
+evidence = []
