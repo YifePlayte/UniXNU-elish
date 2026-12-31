@@ -19,7 +19,7 @@ completion = ["All source pins resolve; every selected component has a record; s
 limits = ["DRAM/userdata values are reference values from the 8 GiB/256 GiB source unit until the target unit is probed."]
 next_action = ["Probe the target unit and replace reference values before any persistent write."]
 evidence = [
-  { kind = "host", reference = "docs/EVIDENCE.md", result = "defconfig/status/tree passed; release --check resolved 64 patches; porting-record and static preflight passed.", command = "./unixnu release --check --no-deps --os ipados-17.7.11-21H461 -D /home/yifeplayte/git/UniXNU-elish" },
+  { kind = "host", reference = "docs/EVIDENCE.md", result = "defconfig/status/tree passed; release --check resolved 64 patches; porting-record and static preflight passed.", command = "./unixnu release --check --no-deps --os ipados-17.7.11-21H461 -D /home/yifeplayte/git/UniXNU-elish" , revision = "b9c90f233717b06732a8466bca2e791f644f79cf" },
 ]
 
 [[area]]
@@ -35,7 +35,7 @@ completion = ["Firmware image builds; device entry, framebuffer and memory hando
 limits = ["No device is connected; runtime memory ownership and boot acceptance remain unverified."]
 next_action = ["Fastboot-boot the firmware-only image on an authorized elish unit."]
 evidence = [
-  { kind = "host", reference = "docs/EVIDENCE.md", result = "SILICIUM_UEFI.fd built: 3,145,728 bytes, SHA-256 00462de95518aa7f33c5c73ec472c3ca9513b76310227e261eac96941022bc86.", command = "./unixnu build firmware -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --edk2 /home/yifeplayte/git/uefi-elish/Mu_Basecore -j 8" },
+  { kind = "host", reference = "docs/EVIDENCE.md", result = "SILICIUM_UEFI.fd built: 3,145,728 bytes, SHA-256 00462de95518aa7f33c5c73ec472c3ca9513b76310227e261eac96941022bc86.", command = "./unixnu build firmware -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --edk2 /home/yifeplayte/git/uefi-elish/Mu_Basecore -j 8" , revision = "b9c90f233717b06732a8466bca2e791f644f79cf" },
 ]
 
 [[area]]
@@ -177,7 +177,7 @@ completion = ["Kernel and prelink succeed, payload contains all declared inputs,
 limits = ["Firmware-only probe, no XNU kernel/payload; hardware_tested=false."]
 next_action = ["Build XNU kernel/payload after external inputs are prepared."]
 evidence = [
-  { kind = "host", reference = "docs/EVIDENCE.md", result = "Firmware-only Android v3 boot image built: 651,264 bytes, SHA-256 53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd; hardware_tested=false.", command = "./unixnu bootimg -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --fd .../SILICIUM_UEFI.fd --dtb .../hardware.dtb --output .../elish-uefi-probe.img" },
+  { kind = "host", reference = "docs/EVIDENCE.md", result = "Firmware-only Android v3 boot image built: 651,264 bytes, SHA-256 53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd; hardware_tested=false.", command = "./unixnu bootimg -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --fd .../SILICIUM_UEFI.fd --dtb .../hardware.dtb --output .../elish-uefi-probe.img" , revision = "b9c90f233717b06732a8466bca2e791f644f79cf" },
 ]
 
 [[area]]
