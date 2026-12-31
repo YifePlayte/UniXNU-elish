@@ -182,9 +182,10 @@ findings = [
   "XNU kernel.macho: 51,204,096 bytes, SHA-256 07e014ad455dd5783e705fa67ff0883e18791414bfb9de50c2df10966447a1fe; kernel.json loadable=false and runtime_qualified=false.",
   "payload.img: 67,108,864 bytes, SHA-256 a45d476f59cbfdee8e20a8749e6bf5ec28a5fe79806649078373583208c83c10; payload kernel SHA-256 ff684e5b301e6dc00a5fb927046543881efe68043417a8724ac392d10484a415; ADT SHA-256 bf7391d993e205ca9eaecb0e47b1a1d33129d8df4fd0befedbd692a737f40cbf; trust cache SHA-256 7416ca4f8377146626bb284e2133c76bee6cb4e3ee0af5d648b186235a7323a7; fsck.fat clean.",
   "boot.img: 67,760,128 bytes, SHA-256 610b809ecdc38a157b89745cb07c1f89cc0dfcd1d2de10522d2afd76b726642d; Android v3, 64 MiB ramdisk, dtb_appended=false, hardware_tested=false.",
+  "Verified-root variant: kernel.macho SHA-256 0b9df2924cbe3333cf73ab734154ebb43c35e9673fdfc8ee2a3822e49985ea20; payload.img SHA-256 21a4f03d3e0d64e943519b2fc0f7b7ba1db6858f19d33b99efb4c5f9dcfb79a0; boot.img SHA-256 906f0a1ab71d3e4a8417b6f5b2da70a0c374c86dce14b95687eb82e3db177fad; root-digests.bin SHA-256 d33ea5be6ec15c3acb1c88940687f8d21859b1903f2d9705e956be164b460066; no Data seed.",
 ]
 completion = ["Kernel and prelink succeed, payload contains all declared inputs, and the boot image matches the bootloader format and size limit."]
-limits = ["Host-verified only; kernel is an experimental candidate (loadable=false, runtime_qualified=false); hardware.dtb is a placeholder from dts/elish.dts; no Data seed/root policies; no device boot."]
+limits = ["Host-verified only; kernels are experimental candidates (loadable=false, runtime_qualified=false); hardware.dtb is generated from the minimal dts/elish.dts (8 GiB reference); stage-1 and verified-root artifacts are prepared, but Data seed is pending and no device boot has run."]
 next_action = ["Replace the placeholder DTB with the real extracted elish FDT, review runtime qualification, then fastboot boot on an authorized elish unit."]
 evidence = [
   { kind = "host", reference = "docs/EVIDENCE.md", result = "Firmware-only Android v3 boot image built: 651,264 bytes, SHA-256 53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd; hardware_tested=false.", command = "./unixnu bootimg -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --fd .../SILICIUM_UEFI.fd --dtb .../hardware.dtb --output .../elish-uefi-probe.img" , revision = "c438bf835fdcc14b28ef55a9ea6f1d4843aa068e" },
@@ -195,11 +196,11 @@ evidence = [
 id = "diagnostics"
 status = "planned"
 components = []
-paths = ["scripts/check-*", "scripts/probe-*", "scripts/audit-*", "scripts/read-*", "scripts/prepare-*", "scripts/data/**", "package/tests/**", "package/*Tests*", "package/*Diagnostic*", "package/*Probe*", "package/Boot*", "package/linux-log/**", "unixnu.lock"]
+paths = ["scripts/check-*", "scripts/probe-*", "scripts/boot-elish-*.sh", "scripts/audit-*", "scripts/read-*", "scripts/prepare-*", "scripts/data/**", "package/tests/**", "package/*Tests*", "package/*Diagnostic*", "package/*Probe*", "package/Boot*", "package/linux-log/**", "unixnu.lock"]
 inputs = ["Identify the diagnostics hardware, resources and existing component interfaces for this board."]
 configuration = ["Record the board.toml fields, DTS properties and defconfig values used for diagnostics."]
 procedure = ["Follow the diagnostics stage in the porting guide and record the actual commands."]
-findings = ["Collect the first diagnostics observation, its cause when established, and the resulting implementation decision."]
+findings = ["Only host build checks performed; no device evidence yet.", "Added read-only probe-elish-device.sh and boot-elish-safe.sh (RAM-only boot wrapper refusing flash/lock) for the first authorized device session; documented bootloader unlock/re-lock recovery and safety rules in docs/BOOTLOADER_SAFETY.md and docs/DEVICE_DAY_CHECKLIST.md."]
 completion = ["Each claimed milestone has a reproducible command, a matching source/image revision and an accessible result."]
 limits = ["Only host build checks performed; no device evidence yet."]
 next_action = ["Record device evidence after authorized fastboot boot."]

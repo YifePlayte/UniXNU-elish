@@ -5,6 +5,8 @@
 **当前阶段：P0 离线构建已推进到 XNU 内核、payload 与 `boot.img`（host 构建，`hardware_tested=false`）。** 已在本地 Linux 主机构建出 `SILICIUM_UEFI.fd`、固件-only `elish-uefi-probe.img`、`kernel.macho`、`payload.img` 与 `boot.img`；真机验证前仍需替换真实硬件 DTB 并连接 elish。
 
 - 调研与干净适配方案：[`docs/ELISH_RESEARCH_AND_PLAN.md`](docs/ELISH_RESEARCH_AND_PLAN.md)
+- Bootloader 安全与误锁恢复：[`docs/BOOTLOADER_SAFETY.md`](docs/BOOTLOADER_SAFETY.md)
+- 真机首次连接清单：[`docs/DEVICE_DAY_CHECKLIST.md`](docs/DEVICE_DAY_CHECKLIST.md)
 - 来源与许可证记录：[`docs/PROVENANCE.md`](docs/PROVENANCE.md)
 - 构建证据：[`docs/EVIDENCE.md`](docs/EVIDENCE.md)
 - 目标系统（第一阶段）：iPadOS 17.7.11（`21H461`，arm64，4 KiB）
