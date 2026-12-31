@@ -4,7 +4,7 @@ schema_version = 1
 name = "elish"
 soc = "SM8250-AC"
 os_profile = "ipados-17.7.11-21H461"
-summary = "Xiaomi Pad 5 Pro Wi-Fi (elish, SM8250-AC, 6 GiB/128 GiB target). RAM-only fastboot boot reaches UEFI/UniXNU menu, DarwinBoot EBS, XNU verified root/System/SystemOS/launchd, AppleKeyStore, Setup Assistant Hello, single-finger NT36523 touch + HID, and skip-setup SpringBoard home screen with GOP CPU-copy display; Data is a volatile 1 GiB RAM APFS seed. The authorized userdata prefix holds userdata-root.img. Data persistence, performance tuning, rigorous multi-touch and GPU/network/audio/power remain pending."
+summary = "Xiaomi Pad 5 Pro Wi-Fi (elish, SM8250-AC, 6 GiB/128 GiB target). RAM-only fastboot boot reaches UEFI/UniXNU menu, DarwinBoot EBS, XNU verified root/System/SystemOS/launchd, AppleKeyStore, Setup Assistant Hello, single-finger NT36523 touch + HID, skip-setup SpringBoard home screen with GOP CPU-copy display, persistent SHNGDATA Data overlay across reboot, and 8-core SMP boot. The authorized userdata prefix holds userdata-root.img. GPU/network/audio/power, backlight, quantitative performance and rigorous multi-touch remain pending."
 
 [[area]]
 id = "configuration"
@@ -54,13 +54,14 @@ components = []
 paths = ["package/CpuFreq*", "scripts/*armcpu*"]
 inputs = ["Identify the cpu and interrupts hardware, resources and existing component interfaces for this board."]
 configuration = ["Record the board.toml fields, DTS properties and defconfig values used for cpu and interrupts."]
-procedure = ["Added unixnu,cluster-type E/P to dts/elish.dts cpu0-7 after comparing with the Run72 reference; confirmed all 8 cluster-type entries in the generated ADT and booted the Hello image."]
-findings = ["dts/elish.dts cpu0-3 are unixnu,cluster-type = \"E\" and cpu4-7 are \"P\"; the generated ADT contains all 8 cluster-type properties. Without this, the Apple logo stalled before Setup Assistant; with it, userspace2-boot.img reached Hello.", "Userspace rendering is currently slow under GOP CPU-copy legacy display; CPU frequency scaling and per-core behavior are not yet measured."]
+procedure = ["Added unixnu,cluster-type E/P to dts/elish.dts cpu0-7 after comparing with the Run72 reference; confirmed all 8 cluster-type entries in the generated ADT and booted the Hello image.", "Enabled SMP in board.toml with smp=1 armcpu-spi-ipi=1 armcpu-self-ipi=1 armcpu-edge=1; added an elish-cpufreq=1 EPSS top-level vote path in ElishUfs.cpp for evaluation."]
+findings = ["dts/elish.dts cpu0-3 are unixnu,cluster-type = \"E\" and cpu4-7 are \"P\"; the generated ADT contains all 8 cluster-type properties. Without this, the Apple logo stalled before Setup Assistant; with it, userspace2-boot.img reached Hello.", "Without smp=1 ArmCpu only registered CPU0 and userspace was extremely slow; adding smp=1 armcpu-spi-ipi=1 armcpu-self-ipi=1 armcpu-edge=1 made the UI noticeably smoother (user-confirmed), though rendering remains slow without GPU acceleration.", "ElishUfs.cpp implements elish-cpufreq=1 by voting each of the three SM8250 EPSS domains (0x18591000/2000/3000) to its highest LUT row; quantitative frequency/performance comparison is deferred."]
 completion = ["Every enabled CPU reaches its entry checkpoint and timer/IPI handling works on each enabled CPU."]
-limits = ["No per-core XNU entry/frequency measurement verified in this repository; E/P topology is verified only by reaching userspace."]
-next_action = ["Measure per-core bring-up and CPU frequency/scaling, and determine whether CPU-copy display or CPU scheduling causes the userspace lag."]
+limits = ["8-core SMP boot with E/P topology is user-confirmed smoother; per-core ArmCpu step counters and quantitative CPU frequency data were not captured; cpufreq vote is unmeasured."]
+next_action = ["Proceed to app/software bring-up; collect quantitative CPU/frequency and rendering metrics later once software runs normally."]
 evidence = [
   { kind = "device", reference = "docs/EVIDENCE.md", result = "userspace2-boot.img with 8 ADT cluster-type entries reached Setup Assistant Hello; previous image without cluster-type hung at the Apple logo.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/userspace2-boot.img", revision = "48bb488d603194fc2b02549d93b9c8a369a8a42c" },
+  { kind = "device", reference = "docs/EVIDENCE.md", result = "persist-smp-boot.img with smp=1 armcpu-spi-ipi=1 armcpu-self-ipi=1 armcpu-edge=1 was noticeably smoother than the single-core boot.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/persist-smp-boot.img", revision = "48bb488d603194fc2b02549d93b9c8a369a8a42c" },
 ]
 
 [[area]]
@@ -96,6 +97,8 @@ procedure = [
   "Booted clean verified-root boot.img RAM-only via Windows fastboot 37.0.0 and observed the System/SystemOS/launchd checkpoint on device.",
   "Generated a 1 GiB 21H461 APFS RAM Data seed in QEMU (Arch 7.3.4 kernel, linux-apfs-rw 0.3.22 with APFS_CONFIG=-DCONFIG_APFS_RW_ALWAYS) copying OS /private/var; packed it as data-21H461.dbr and built Hello and skip-setup images.",
   "Ran scripts/elish-skip-setup.py write + read-only verify in a QEMU guest on a Data seed copy (ELISH_SKIP_SETUP_VERIFIED) and repacked data-skip.dbr.",
+  "Implemented native_ufs_store_* in package/ElishUfs.cpp (WRITE(10)+FUA, SYNCHRONIZE CACHE(10), GPT check, bounded window LBA 30,115,826..30,377,978); removed -DRAM_BLOCK_VOLATILE_ONLY=1 from bind-elish-ram-block.py and added a no-op ml_static_mfree_prepare stub.",
+  "Backed up the 262,153-block Data window and guard/GPT blocks via RAM-booted OrangeFox root ADB, then booted data-persist=2 data-fua=1 data-reset=1 and verified SHNGDATA header/bitmap, then booted data-persist=2 data-fua=1 without reset to confirm resume.",
 ]
 findings = [
   "Target GPT geometry and CRCs were read over root ADB; package/ElishUfs.cpp was updated from reference 8 GiB/256 GiB LBAs to target 128 GiB LBAs and target GPT/image CRCs.",
@@ -105,15 +108,19 @@ findings = [
   "Final clean verified-root artifacts: kernel.macho e0302e04..., payload.img 8b247c9f..., boot.img 46808c7a... (FD 43ca39ae...); boot photo shows elish System root confirmed, APFS UUID 04769D26-2CA0-4825-B443-E2E5F88300F2, System=/dev/disk3s1 verified=1, SystemOS=/dev/disk1s1 verified=1, PID 1 main: launchd.",
   "RAM Data seed: data-init.raw 1 GiB SHA-256 4f9d7c65...; packed data-21H461.dbr 1,011,840 bytes SHA-256 c1a1365a...; APFS UUID 7BC32E75-BFB6-4C74-951A-4CA8E0E60791. XNU mounts it with CONFIG_XNU_OWNER_DATA_MOUNT and AppleKeyStore publishes with elish-aks=1; userspace2-boot.img (kernel 1ed832b4..., payload b8965da6..., boot 5182b62e...) reaches Setup Assistant Hello.",
   "Skip-setup seed: data-skip.raw SHA-256 06423756...; data-skip.dbr SHA-256 66786b5e...; QEMU guest verified write and read-only remount (ELISH_SKIP_SETUP_VERIFIED). skip-build boot 93410174... (kernel 1c6c7ee6..., payload f88d317c...) reaches lock screen/SpringBoard home screen on device.",
+  "Persistent Data preflight backup: data-window-before.img 1,073,778,688 bytes SHA-256 91ef3314...; guards 8209636a.../8df87b91..., GPT 1aa7ac8a.../1441a757...; independent /dev/block/sda34 read matched.",
+  "Persistent init boot (kernel c5f26cd8..., payload fb05a35f..., boot 7b73d5a9..., args data-persist=2 data-fua=1 data-reset=1): SHNGDATA v1 pages=262144 gen=1 CRC valid, seed hash 06423756... matches, present_pages=65516 (~255.9 MiB), guards/GPT unchanged.",
+  "Persistent resume boot (kernel c5f26cd8..., payload 896d345c..., boot bc61ed5e..., args data-persist=2 data-fua=1, no data-reset): gen stayed 1, present_pages rose to 77679 (~303.4 MiB, +12163 pages), guards/GPT unchanged.",
 ]
 completion = ["Host: register, clock, link and SMMU facts match the board inventory.", "Reads: SCSI capacity, GPT and known blocks are correct; OS/SystemOS windows stay within userdata.", "Root: the configured volume mounts and launchd starts. Persistence: writes survive reboot within the allocated Data region."]
-limits = ["Read-only verified root/System/SystemOS/launchd checkpoint and RAM Data seed mount/Setup Assistant/home screen are device-verified; Data persistence across reboot, real UFS Data writes and Android bootability (userdata prefix overwritten with root image) remain unverified."]
-next_action = ["Implement/test persistent Data only with explicit write authorization, or restore the local userdata prefix before Android; keep Data seed tooling for further tests."]
+limits = ["Read-only verified root/System/SystemOS/launchd, RAM seed mount, Setup Assistant/home screen and persistent SHNGDATA Data overlay across reboot are device-verified; the persistent Data seed is 1 GiB and the backup remains local; Android bootability (userdata prefix overwritten with root image) remains unverified."]
+next_action = ["Use the persistent Data image for software/app bring-up; restore the local userdata prefix before Android if needed."]
 evidence = [
   { kind = "host", reference = "docs/EVIDENCE.md", result = "Target 128 GiB GPT dumps were validated and package/ElishUfs.cpp geometry/GPT CRCs updated; clean root-build artifacts kernel e0302e04..., payload 8b247c9f..., boot 46808c7a....", command = "./unixnu build kernel ...; ./unixnu build payload --kernel .../root-build/kernel.macho --root-policies .../root/root-digests.bin --trust-cache .../trust/original-static-system.bundle --unique-chip-id dc23862e --kernel-arg elish-ufs-root=1 --kernel-arg elish-ram-only=75 --kernel-arg elish-warm-reset=1 --kernel-arg elish-launchd-checkpoint=1; ./unixnu bootimg ...", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
   { kind = "device", reference = "docs/EVIDENCE.md", result = "RAM-only fastboot boot of clean verified-root boot.img on serial 9d42c558 displays elish System root confirmed, APFS UUID 04769D26-2CA0-4825-B443-E2E5F88300F2, System=/dev/disk3s1 verified=1, SystemOS=/dev/disk1s1 verified=1, PID 1 main: launchd.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/clean-boot.img", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
   { kind = "host", reference = "docs/EVIDENCE.md", result = "QEMU generated Data seed data-21H461.dbr (c1a1365a...) and skip-setup seed data-skip.dbr (66786b5e...); guest reported ELISH_SKIP_SETUP_VERIFIED.", command = "LD_LIBRARY_PATH=/tmp/opencode/seed-root/usr/lib qemu-system-x86_64 ... -kernel .../vmlinuz -initrd /tmp/opencode/seed-work/skip-initrd ...; python3 /home/yifeplayte/git/UniXNU/drivers/DarwinBoot/Test/packed_ramdisk.py data-skip.raw data-skip.dbr", revision = "48bb488d603194fc2b02549d93b9c8a369a8a42c" },
   { kind = "device", reference = "docs/EVIDENCE.md", result = "Hello userspace2-boot.img 5182b62e... reached Setup Assistant Hello with RAM Data seed; skip-boot.img 93410174... skipped Setup and reached lock screen/SpringBoard home screen.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/skip-boot.img", revision = "48bb488d603194fc2b02549d93b9c8a369a8a42c" },
+  { kind = "device", reference = "docs/EVIDENCE.md", result = "Recovery readback verified persistent Data overlay: first boot present_pages=65516, resume boot present_pages=77679 with gen=1 and unchanged guards/GPT.", command = "adb -s 9d42c558 exec-out dd if=/dev/block/sda bs=4096 skip=30115826 count=9 status=none; python3 parse SHNGDATA header/bitmap", revision = "48bb488d603194fc2b02549d93b9c8a369a8a42c" },
 ]
 [[area]]
 id = "display"
@@ -129,8 +136,8 @@ findings = [
   "The UniXNU menu bitmap fonts cover only printable ASCII 0x20-0x7E; the previous Chinese title rendered as question marks, so board.toml now uses the ASCII title 'elish: 4 KiB XNU to panic screen (stage 1)'.",
 ]
 completion = ["A known frame appears with correct geometry and colors, then userland presentation and backlight controls work."]
-limits = ["GOP CPU-copy userspace presentation reaches Hello and home screen on device; rendering is slow, and hardware display pipeline/backlight control remain unverified."]
-next_action = ["Profile/reduce the userspace lag and verify backlight/display pipeline behavior."]
+limits = ["GOP CPU-copy userspace presentation reaches Hello and home screen on device; rendering remains slow without GPU acceleration, and hardware display pipeline/backlight control remain unverified."]
+next_action = ["Proceed to software/app bring-up; collect quantitative rendering/frequency metrics later and verify backlight/display pipeline behavior."]
 evidence = [
   { kind = "device", reference = "docs/EVIDENCE.md", result = "Device photos show UEFI/UniXNU menu, DarwinBoot EBS bars and verified-root System root confirmed checkpoint screen on the internal panel.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/clean-boot.img", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
   { kind = "device", reference = "docs/EVIDENCE.md", result = "GOP CPU-copy legacy display reached Setup Assistant Hello and skip-setup SpringBoard home screen; rendering is laggy.", command = "FASTBOOT=/mnt/d/software/coding/Android/Sdk/platform-tools/fastboot.exe ANDROID_SERIAL=9d42c558 scripts/boot-elish-safe.sh /tmp/opencode/adtcheck/skip-boot.img", revision = "48bb488d603194fc2b02549d93b9c8a369a8a42c" },
@@ -236,10 +243,11 @@ findings = [
   "Userspace/Hello: userspace2-boot.img 5182b62e0f72284f50442669e85fd83a146833c388f361c11f9b60ee601547ad (kernel 1ed832b4..., payload b8965da6..., ADT aada4973...) reached Setup Assistant Hello.",
   "Touch: touch kernel 1c6c7ee6785f3037acca8d633ed6fecbfa90d7734ae73706aa7c9286299d90ff (with UNIXNU_ELISH_ROOT_IMAGE), payload 8a36a9b5..., boot 3a28e7acb6c5c1a3a4ff259fd5ad604fa38ca9578f4d427e93521a4c40b487d3; single-finger touch verified and snapshot shows Stage=7 Reads=877 Bad=0 HID=877 reports.",
   "Skip-setup: kernel 1c6c7ee6..., payload f88d317c..., boot 9341017425e1dd5d09ef133b8c1190f97805fe53207c2d7a1160cfa7ad09cc32 (Data seed data-skip.dbr 66786b5e...) reached lock screen/SpringBoard home screen.",
+  "Persistent/SMP/cpufreq builds: kernel c5f26cd8... (persistent RamBlock), init boot 7b73d5a9..., resume boot bc61ed5e..., SMP boot df75a667...; cpufreq test kernel 70b47f60..., boot 1d1751cd....",
 ]
 completion = ["Kernel and prelink succeed, payload contains all declared inputs, and the boot image matches the bootloader format and size limit."]
-limits = ["Stage-1 and verified-root read-only root/launchd, Hello, single-finger touch and skip-setup home screen are device-verified via RAM-only boot; kernels are experimental (loadable=false); Data persistence, performance tuning, rigorous multi-touch and Android bootability (userdata prefix overwritten) remain unverified; no fastboot flash or lock operation performed."]
-next_action = ["Record and commit this milestone; investigate display/CPU lag; add persistent Data only with explicit write authorization; restore the local userdata prefix before Android."]
+limits = ["Stage-1 and verified-root read-only root/launchd, Hello, single-finger touch, skip-setup home screen, persistent Data overlay across reboot and SMP boot are device-verified via RAM-only boot; kernels are experimental (loadable=false); GPU/network/audio/power, backlight, quantitative performance and Android bootability (userdata prefix overwritten) remain unverified; no fastboot flash or lock operation performed."]
+next_action = ["Proceed to software/app bring-up; collect quantitative performance data after apps run normally; restore the local userdata prefix before Android."]
 evidence = [
   { kind = "host", reference = "docs/EVIDENCE.md", result = "Firmware-only Android v3 probe built: 651,264 bytes, SHA-256 53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd.", command = "./unixnu bootimg -D /home/yifeplayte/git/UniXNU-elish --uefi /home/yifeplayte/git/uefi-elish --fd .../SILICIUM_UEFI.fd --dtb .../hardware.dtb --output .../elish-uefi-probe.img", revision = "c438bf835fdcc14b28ef55a9ea6f1d4843aa068e" },
   { kind = "host", reference = "docs/EVIDENCE.md", result = "Clean verified-root artifacts: kernel e0302e04..., payload 8b247c9f..., boot 46808c7a...; FD 43ca39ae....", command = "./unixnu build firmware ...; ./unixnu build kernel ...; ./unixnu build payload --kernel .../root-build/kernel.macho --root-policies .../root/root-digests.bin --trust-cache .../trust/original-static-system.bundle --unique-chip-id dc23862e ...; ./unixnu bootimg ...", revision = "0f4a02f5d1be2ef42405d8169bd0d8406f08c69a" },
@@ -260,6 +268,7 @@ findings = [
   "Documented bootloader unlock/re-lock recovery and safety rules in docs/BOOTLOADER_SAFETY.md and docs/DEVICE_DAY_CHECKLIST.md; real fastboot reports unlocked while Android props are spoofed.",
   "Userspace/touch diagnostics use on-screen snapshot text (e.g. touch Stage=7 Reads=877 Bad=0 HID=877 reports) because there is no USB log path; the reference community likewise used camera recordings and the firmware-only ramoops viewer. Panic screens hold until manual power reset; normal elish-ram-only deadlines warm-reset to fastboot.",
   "RAM-booted OrangeFox recovery ADB measured battery 100% Charging, 4395000 mV, 8280/8600 mAh, 29.4C, health Good, cycle_count=61; iOS red battery icon is a telemetry/display issue.",
+  "Recovery readback verified persistent SHNGDATA overlay header/bitmap and unchanged guards/GPT after both init and resume boots; pre-write 1 GiB backup is local at /tmp/opencode/elish-data-20261231/.",
 ]
 completion = ["Each claimed milestone has a reproducible command, a matching source/image revision and an accessible result."]
 limits = ["Device evidence recorded in docs/EVIDENCE.md; probe photos were user-supplied, no repo copy committed; no USB live-log channel exists after UEFI handoff."]

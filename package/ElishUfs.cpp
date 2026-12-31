@@ -35,6 +35,9 @@ extern "C" void elish_key_store_snapshot(char *out, size_t size);
 #if ELISH_LEGACY_DISPLAY
 extern "C" void elish_snapshot_display(unsigned values[8]);
 #endif
+extern "C" bool ml_static_mfree_prepare(vm_offset_t, vm_size_t) { return false; }
+
+class ElishUfsProbe;
 
 namespace {
 // elish stock DT and run40. Firmware owns link, PHY, clocks, power and SMMU.
@@ -145,6 +148,7 @@ constexpr uint8_t kManifestSha256[] = {
     0xbc, 0x90, 0x8a, 0x6c, 0xf6, 0x64, 0x91, 0x05, 0x50, 0x77, 0x79, 0x85, 0x50, 0x66, 0x0f, 0x40,
     0x12, 0x8b, 0xfe, 0x6d, 0xce, 0x2f, 0xdc, 0x0d, 0xb5, 0x6e, 0x6a, 0xf9, 0x65, 0x11, 0x20, 0x8d,
 };
+ElishUfsProbe *gStoreProbe = nullptr;
 
 uint32_t read32(uintptr_t base, unsigned offset)
 {
@@ -376,7 +380,7 @@ class Transport {
     const char *checkRoutes();
     bool expect32(uintptr_t base, uint32_t physicalBase, unsigned offset, uint32_t expected);
     bool sameFaults() const;
-    bool submit(uint8_t opcode, uint32_t lba, uint16_t blocks);
+    bool submit(uint8_t opcode, uint32_t lba, uint16_t blocks, uint8_t direction, bool fua = false);
 
 public:
     struct RegisterMismatch {
@@ -397,6 +401,8 @@ public:
     const char *open();
     bool stop();
     bool read(uint32_t lba, uint16_t blocks);
+    bool write(uint32_t lba, uint16_t blocks, const void *src, bool fua);
+    bool sync();
     bool faultsUnchanged() const { return physical && sameFaults(); }
     const uint8_t *data() const { return memory + kData; }
     uint32_t address() const { return physical; }
@@ -516,24 +522,26 @@ const char *Transport::open()
     mayDma = true;
     write32(host, kRunStop, 1);
     if (!wait32(host, kRunStop, 1)) return "XNU queue start";
-    if (!submit(0, 0, 0)) return "NOP";
-    if (!submit(0x25, 0, 0)) return "READ CAPACITY(10)";
+    if (!submit(0, 0, 0, 0)) return "NOP";
+    if (!submit(0x25, 0, 0, 1)) return "READ CAPACITY(10)";
     const auto capacity = reinterpret_cast<const uint32_t *>(data());
     if (__builtin_bswap32(capacity[0]) != kLastLba || __builtin_bswap32(capacity[1]) != kBlockBytes)
         return "LUN 0 capacity";
     return nullptr;
 }
 
-// This transport can construct only NOP, READ CAPACITY(10) and READ(10).
-bool Transport::submit(uint8_t opcode, uint32_t lba, uint16_t blocks)
+// The transport constructs NOP, READ CAPACITY(10), READ(10), WRITE(10) and SYNCHRONIZE CACHE(10).
+// direction: 0 no data, 1 device-to-host (read), 2 host-to-device (write).
+bool Transport::submit(uint8_t opcode, uint32_t lba, uint16_t blocks, uint8_t direction, bool fua)
 {
     completion = {};
     if (!mayDma || read32(host, kRunStop) != 1 || read32(host, kDoorbell) != 0 || !sameFaults()) return false;
     const bool scsi = opcode != 0;
     const uint8_t tag = scsi ? 0x38 : 0x37;
-    const uint32_t transfer = blocks ? blocks * kBlockBytes : 8;
+    const uint32_t transfer = direction == 1 ? (blocks ? blocks * kBlockBytes : 8) :
+                              direction == 2 ? blocks * kBlockBytes : 0;
     const uint32_t responseOffset = scsi ? kScsiResponse : 32;
-    const uint32_t dataSync = blocks ? transfer : kBlockBytes;
+    const uint32_t dataSync = transfer ? (direction == 1 && !blocks ? kBlockBytes : transfer) : 0;
 
     auto trd = reinterpret_cast<uint32_t *>(memory);
     auto command = memory + kUcd;
@@ -541,31 +549,35 @@ bool Transport::submit(uint8_t opcode, uint32_t lba, uint16_t blocks)
     auto prdt = reinterpret_cast<uint32_t *>(command + kPrdt);
     bzero(command, kBlockBytes);
     command[kUpiuTag] = tag;
-    trd[0] = (1U << 28) | (1U << 24) | (scsi ? 2U << 25 : 0);
+    trd[0] = (1U << 28) | (1U << 24) |
+             (direction == 1 ? 2U << 25 : direction == 2 ? 1U << 25 : 0);
     trd[1] = 0;
     trd[2] = 0xf;
     trd[3] = 0;
     trd[4] = physical + kUcd;
     trd[5] = 0;
     trd[6] = (responseOffset / 4) << 16 | (scsi ? 512 : 32) / 4;
-    trd[7] = scsi ? ((kPrdt / 4) << 16) | 1 : 0;
+    trd[7] = scsi ? ((kPrdt / 4) << 16) | (transfer ? 1 : 0) : 0;
     if (scsi) {
         command[kUpiuType] = 1;
-        command[kUpiuFlags] = 0x40;
+        command[kUpiuFlags] = direction == 1 ? 0x40 : direction == 2 ? 0x20 : 0;
         command[12] = transfer >> 24;
         command[13] = transfer >> 16;
         command[14] = transfer >> 8;
         command[15] = transfer;
         command[16] = opcode;
+        if (direction == 2 && fua) command[17] = 0x08;
         command[18] = lba >> 24;
         command[19] = lba >> 16;
         command[20] = lba >> 8;
         command[21] = lba;
         command[23] = blocks >> 8;
         command[24] = blocks;
-        prdt[0] = physical + kData;
-        prdt[3] = transfer - 1;
-        syncDma(memory + kData, dataSync, true);
+        if (transfer) {
+            prdt[0] = physical + kData;
+            prdt[3] = transfer - 1;
+            syncDma(memory + kData, dataSync, true);
+        }
     }
     syncDma(memory, kCacheLine, true);
     syncDma(command, kBlockBytes, true);
@@ -577,7 +589,7 @@ bool Transport::submit(uint8_t opcode, uint32_t lba, uint16_t blocks)
     if (!completed || completion.doorbell) return false;
     syncDma(memory, kCacheLine, false);
     syncDma(command, kBlockBytes, false);
-    if (scsi) syncDma(memory + kData, dataSync, false);
+    if (scsi && transfer && direction == 1) syncDma(memory + kData, dataSync, false);
     auto responseWords = reinterpret_cast<const uint32_t *>(response);
     completion.ocs = trd[2] & 0xff;
     completion.header = __builtin_bswap32(responseWords[0]);
@@ -594,7 +606,19 @@ bool Transport::submit(uint8_t opcode, uint32_t lba, uint16_t blocks)
 bool Transport::read(uint32_t lba, uint16_t blocks)
 {
     return blocks && blocks <= kMaxRead && lba <= kLastLba && blocks - 1U <= kLastLba - lba &&
-           submit(0x28, lba, blocks);
+           submit(0x28, lba, blocks, 1);
+}
+
+bool Transport::write(uint32_t lba, uint16_t blocks, const void *src, bool fua)
+{
+    if (!src || !blocks || blocks > kMaxRead || lba > kLastLba || blocks - 1U > kLastLba - lba) return false;
+    memcpy(memory + kData, src, blocks * kBlockBytes);
+    return submit(0x2a, lba, blocks, 2, fua);
+}
+
+bool Transport::sync()
+{
+    return submit(0x35, 0, 0, 0);
 }
 
 bool Transport::stop()
@@ -655,6 +679,9 @@ class ElishUfsProbe : public IOService {
     Transport ufs;
     IOLock *gate = nullptr;
     bool online = false;
+    uint64_t storeFirst = 0;
+    uint32_t storeBlocks = 0;
+    bool storeOpened = false;
 #if ELISH_VERIFIED_ROOT
     // Never DMA into this cache. Hash and deliver the same CPU-owned bytes.
     uint8_t *verified = nullptr;
@@ -670,6 +697,12 @@ public:
     void free() override;
     bool isOnline();
     IOReturn readWindow(const RootWindow &, IOMemoryDescriptor *, uint64_t offset, uint64_t bytes, uint64_t &done);
+    unsigned storeMode();
+    int storeOpen(uint64_t blocks, uint64_t *firstLba, const char **why);
+    int storeRead(uint64_t block, uint32_t count, void *dst);
+    int storeWrite(uint64_t block, uint32_t count, const void *src, bool fua);
+    int storeSync();
+    unsigned storeGptCheck();
 };
 
 OSDefineMetaClassAndStructors(ElishUfsProbe, IOService)
@@ -921,6 +954,179 @@ IOReturn ElishUfsProbe::readWindow(const RootWindow &window, IOMemoryDescriptor 
 #endif
 }
 
+unsigned ElishUfsProbe::storeMode()
+{
+    uint32_t value = 0;
+    if (!PE_parse_boot_argn("data-persist", &value, sizeof(value)) || value > 2) return 0;
+    return value;
+}
+
+int ElishUfsProbe::storeOpen(uint64_t blocks, uint64_t *firstLba, const char **why)
+{
+    const char *reason = nullptr;
+    const unsigned mode = storeMode();
+    if (!mode) reason = "data-persist off";
+    else if (!gate || !online) reason = "UFS root not online";
+    else if (storeOpened) reason = "store already open";
+    else if (!blocks || blocks > kDataLast - lastLba(kSystemOS)) reason = "window size";
+    else {
+        const uint64_t first = dataFirstLba(static_cast<uint32_t>(blocks));
+        if (!first || first <= lastLba(kSystemOS) || first + blocks - 1 > kDataLast ||
+            first + blocks - 1 > kUserdataLast) reason = "window bounds";
+        else {
+            IOLockLock(gate);
+            if (!online) reason = "UFS root offline";
+            else {
+                storeFirst = first;
+                storeBlocks = static_cast<uint32_t>(blocks);
+                storeOpened = true;
+            }
+            IOLockUnlock(gate);
+        }
+    }
+    if (why) *why = reason ? reason : "ok";
+    if (reason) {
+        IOLog("ELISH_UFS: persistent Data store refused: %s\n", reason);
+        return 0;
+    }
+    if (firstLba) *firstLba = storeFirst;
+    IOLog("ELISH_UFS: persistent Data store LBA %llu..%llu (%u blocks, mode=%u)\n",
+          static_cast<unsigned long long>(storeFirst),
+          static_cast<unsigned long long>(storeFirst + storeBlocks - 1), storeBlocks, mode);
+    return 1;
+}
+
+int ElishUfsProbe::storeRead(uint64_t block, uint32_t count, void *dst)
+{
+    if (!gate || !online || !storeOpened || !dst || !count || block >= storeBlocks || count > storeBlocks - block) return 0;
+    IOLockLock(gate);
+    bool ok = online && storeOpened;
+    uint8_t *out = static_cast<uint8_t *>(dst);
+    while (ok && count) {
+        const uint32_t chunk = count > kMaxRead ? kMaxRead : count;
+        if (!ufs.read(static_cast<uint32_t>(storeFirst + block), static_cast<uint16_t>(chunk))) {
+            ok = false;
+            break;
+        }
+        memcpy(out, ufs.data(), chunk * kBlockBytes);
+        out += chunk * kBlockBytes;
+        block += chunk;
+        count -= chunk;
+    }
+    IOLockUnlock(gate);
+    return ok ? 1 : 0;
+}
+
+int ElishUfsProbe::storeWrite(uint64_t block, uint32_t count, const void *src, bool fua)
+{
+    if (storeMode() != 2 || !gate || !online || !storeOpened || !src || !count ||
+        block >= storeBlocks || count > storeBlocks - block) return 0;
+    IOLockLock(gate);
+    bool ok = online && storeOpened;
+    const uint8_t *in = static_cast<const uint8_t *>(src);
+    while (ok && count) {
+        const uint32_t chunk = count > kMaxRead ? kMaxRead : count;
+        if (!ufs.write(static_cast<uint32_t>(storeFirst + block), static_cast<uint16_t>(chunk), in, fua)) {
+            ok = false;
+            break;
+        }
+        in += chunk * kBlockBytes;
+        block += chunk;
+        count -= chunk;
+    }
+    IOLockUnlock(gate);
+    return ok ? 1 : 0;
+}
+
+int ElishUfsProbe::storeSync()
+{
+    if (storeMode() != 2 || !gate || !online || !storeOpened) return 0;
+    IOLockLock(gate);
+    const bool ok = online && storeOpened && ufs.sync();
+    IOLockUnlock(gate);
+    return ok ? 1 : 0;
+}
+
+unsigned ElishUfsProbe::storeGptCheck()
+{
+    if (!gate || !online) return 1;
+    IOLockLock(gate);
+    bool ok = online;
+    if (ok && (!ufs.read(1, 5) || crc32(ufs.data(), 5 * kBlockBytes) != 0xa39ed094)) ok = false;
+    if (ok && (!ufs.read(kLastLba - 4, 5) || crc32(ufs.data(), 5 * kBlockBytes) != 0x4f250f14)) ok = false;
+    IOLockUnlock(gate);
+    return ok ? 0 : 2;
+}
+
+void voteCpuFreq()
+{
+    unsigned mode = 0;
+    if (!PE_parse_boot_argn("elish-cpufreq", &mode, sizeof(mode)) || !mode) return;
+    static const uint64_t phys[3] = {0x18591000, 0x18592000, 0x18593000};
+    auto mhz = [](uint32_t entry) -> unsigned {
+        return ((entry >> 30) & 3) ? ((entry & 0xff) * 192U / 10U) : 300U;
+    };
+    for (unsigned d = 0; d < 3; ++d) {
+        OSSharedPtr<IOMemoryMap> mapping;
+        const uintptr_t base = map(phys[d], 0x1000, mapping);
+        if (!base) continue;
+        uint32_t rows = 0, top = 0, topMhz = 0, previous = 0;
+        for (; rows < 40; ++rows) {
+            const uint32_t m = mhz(read32(base, 0x100 + 4 * rows));
+            if (rows && m == previous) break;
+            if (m > topMhz) {
+                topMhz = m;
+                top = rows;
+            }
+            previous = m;
+        }
+        if (!rows) continue;
+        if (mode == 1) write32(base, 0x320, top);
+        const uint32_t perf = read32(base, 0x320);
+        IOLog("ELISH_UFS: cpufreq domain %u rows=%u top=%u (%u MHz) perf=%u (%u MHz)\n",
+              d, rows, top, topMhz, perf, perf < rows ? mhz(read32(base, 0x100 + 4 * perf)) : 0);
+    }
+}
+
+extern "C" unsigned native_ufs_store_mode(void)
+{
+    return gStoreProbe ? gStoreProbe->storeMode() : 0;
+}
+
+extern "C" int native_ufs_store_open(uint64_t blocks, uint64_t *firstLba, const char **why)
+{
+    if (!gStoreProbe) {
+        if (why) *why = "UFS root not ready";
+        return 0;
+    }
+    return gStoreProbe->storeOpen(blocks, firstLba, why);
+}
+
+extern "C" int native_ufs_store_read(uint64_t block, uint32_t count, void *dst)
+{
+    return gStoreProbe ? gStoreProbe->storeRead(block, count, dst) : 0;
+}
+
+extern "C" int native_ufs_store_write(uint64_t block, uint32_t count, const void *src)
+{
+    return gStoreProbe ? gStoreProbe->storeWrite(block, count, src, true) : 0;
+}
+
+extern "C" int native_ufs_store_write_cached(uint64_t block, uint32_t count, const void *src)
+{
+    return gStoreProbe ? gStoreProbe->storeWrite(block, count, src, false) : 0;
+}
+
+extern "C" int native_ufs_store_sync(void)
+{
+    return gStoreProbe ? gStoreProbe->storeSync() : 0;
+}
+
+extern "C" unsigned native_ufs_store_gpt_check(void)
+{
+    return gStoreProbe ? gStoreProbe->storeGptCheck() : 1;
+}
+
 const char *ElishUfsProbe::prepareRoot()
 {
     if (const char *stage = ufs.open()) return stage;
@@ -955,6 +1161,7 @@ const char *ElishUfsProbe::prepareRoot()
         return "OS start";
     }
     online = true;
+    gStoreProbe = this;
     system->registerService();
     os->registerService();
     return nullptr;
@@ -984,6 +1191,7 @@ bool ElishUfsProbe::start(IOService *provider)
               static_cast<uint32_t>(ufs.mismatch.observed >> 32), static_cast<uint32_t>(ufs.mismatch.observed),
               static_cast<uint32_t>(ufs.mismatch.expected >> 32), static_cast<uint32_t>(ufs.mismatch.expected));
     }
+    if (publish) voteCpuFreq();
     return true;
 }
 
@@ -992,9 +1200,11 @@ void ElishUfsProbe::stop(IOService *provider)
     if (gate) {
         IOLockLock(gate);
         online = false;
+        storeOpened = false;
         ufs.stop();
         IOLockUnlock(gate);
     }
+    if (gStoreProbe == this) gStoreProbe = nullptr;
     IOService::stop(provider);
 }
 

@@ -138,6 +138,10 @@ kernel_args = [
   "debug=0x14e",
   "kt_fixed_zones=120",
   "armcpu-diagnostics=1",
+  "smp=1",
+  "armcpu-spi-ipi=1",
+  "armcpu-self-ipi=1",
+  "armcpu-edge=1",
   "-no_slto_panic",
   "ml-timeout-lock-panic-scale=40",
 ]
