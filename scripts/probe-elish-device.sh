@@ -36,6 +36,12 @@ dump_file() {
     echo "WARN: cannot read $remote" >&2
     return 1
 }
+is_fdt() {
+    [ -s "$1" ] && [ "$(od -An -tx1 -N4 "$1" 2>/dev/null | tr -d ' \n')" = "d00dfeed" ]
+}
+is_gpt() {
+    [ -s "$1" ] && [ "$(head -c 8 "$1" 2>/dev/null)" = "EFI PART" ]
+}
 
 echo "== devices ==" | tee "$OUT/report.txt"
 adb_cmd devices -l | tee -a "$OUT/report.txt"
@@ -58,19 +64,22 @@ for prop in ro.product.device ro.product.model ro.build.fingerprint ro.boot.flas
 done
 
 # Live FDT (the exact hardware DTB used by Android; needed to replace the placeholder hardware.dtb).
-if dump_file /sys/firmware/fdt "$OUT/fdt.dtb"; then
+if dump_file /sys/firmware/fdt "$OUT/fdt.dtb" && is_fdt "$OUT/fdt.dtb"; then
     sha256sum "$OUT/fdt.dtb" | tee -a "$OUT/report.txt"
     ls -l "$OUT/fdt.dtb" | tee -a "$OUT/report.txt"
+else
+    rm -f "$OUT/fdt.dtb"
+    echo "WARN: cannot read valid FDT (needs root or readable /sys/firmware/fdt)" | tee -a "$OUT/report.txt"
 fi
 
 # GPT primary and backup copies, read-only from the raw UFS device.
 dump_dd() {
     local command="$1" local="$2"
-    if adb_cmd exec-out "$command" > "$local" 2>/dev/null && [ -s "$local" ]; then
+    if adb_cmd exec-out "$command" > "$local" 2>/dev/null && is_gpt "$local"; then
         return 0
     fi
     rm -f "$local"
-    if adb_cmd exec-out "su -c \"$command\"" > "$local" 2>/dev/null && [ -s "$local" ]; then
+    if adb_cmd exec-out "su -c \"$command\"" > "$local" 2>/dev/null && is_gpt "$local"; then
         return 0
     fi
     rm -f "$local"
@@ -81,7 +90,7 @@ if dump_dd "dd if=/dev/block/sda bs=4096 skip=1 count=5 2>/dev/null" "$OUT/gpt-p
 else
     echo "WARN: cannot read GPT primary (needs root)" | tee -a "$OUT/report.txt"
 fi
-BYTES="$(awk 'NR==1 {print $1}' "$OUT/ufs-sda.txt" 2>/dev/null | tr -dc '0-9' || true)"
+BYTES="$(grep -m1 -E '^[0-9]+$' "$OUT/ufs-sda.txt" 2>/dev/null || true)"
 if [ -n "$BYTES" ] && [ "$BYTES" -gt 0 ] 2>/dev/null; then
     BACKUP_SKIP=$(( BYTES / 4096 - 5 ))
     if dump_dd "dd if=/dev/block/sda bs=4096 skip=$BACKUP_SKIP count=5 2>/dev/null" "$OUT/gpt-backup.bin"; then
