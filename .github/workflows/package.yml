@@ -81,7 +81,7 @@ jobs:
             UniXNU/out/elish/*/*/payload/payload.img \
             UniXNU/out/elish/*/*/kernel/kernel.macho \
             UniXNU/out/elish/*/*/package.manifest.json
-          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+          openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 200000 -salt \
             -in artifact/elish-images.tar.gz -out artifact/elish-images.tar.gz.enc \
             -pass env:ARTIFACT_KEY
           rm -f artifact/elish-images.tar.gz

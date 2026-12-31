@@ -18,7 +18,7 @@ All records below are host-side results unless explicitly marked device. No elis
 
 ### UEFI firmware build
 
-- UEFI checkout: `/home/yifeplayte/git/uefi-elish` (base `uefi-sheng@66421cb7` + one local commit adding `elishPkg`/`elish.toml` from `crystalWinter666/uefi-elish@1ea56040`)
+- UEFI checkout: `/home/yifeplayte/git/uefi-elish` (base `uefi-sheng@66421cb7` + one commit adding `elishPkg`/`elish.toml` from `crystalWinter666/uefi-elish@1ea56040`); public mirror: `https://github.com/YifePlayte/uefi-elish` commit `34a22a63cb1008de84d8cb36e61d1eeb8e4eb46d`
 - Command:
   ```sh
   cd /home/yifeplayte/git/UniXNU
@@ -48,6 +48,17 @@ All records below are host-side results unless explicitly marked device. No elis
 - Output: `elish-uefi-probe.img`, `651,264` bytes, Android header v3, empty ramdisk, `hardware_tested=false`
 - SHA-256: `53beb97aace59da6f7096aba6d2782d0c96a8e786c9324fdf63cda46566db3dd`
 - Not yet device-tested. This image only carries BootShim + UEFI firmware; it does not carry XNU or an iPadOS payload.
+
+### CI artifacts and encryption
+
+- `kernel-build.yml` and `package.yml` do **not** upload raw `kernel.macho`, `payload.img`, `boot.img` or logs containing proprietary Apple code. They pack the outputs into a tarball, encrypt it with `openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 200000 -salt` using the repository secret `UNIXNU_ARTIFACT_KEY`, and upload only the `.tar.gz.enc` artifact (1-day retention).
+- Local key copy (not in Git): `/home/yifeplayte/.config/unixnu-elish/artifact.key` (mode 600). Decrypt with:
+  ```sh
+  openssl enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter 200000 \
+    -in elish-kernel.tar.gz.enc -out elish-kernel.tar.gz \
+    -pass file:/home/yifeplayte/.config/unixnu-elish/artifact.key
+  ```
+- The running workflow was cancelled and no raw artifact was produced before the encryption change.
 
 ### Not done yet
 

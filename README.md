@@ -33,3 +33,9 @@ cd /home/yifeplayte/git/UniXNU
 ```
 
 构建证据与哈希见 [`docs/EVIDENCE.md`](docs/EVIDENCE.md)。XNU/payload、设备启动与任何分区写入都尚未进行；开始设备工作前请先阅读方案中的证据规则与红线。
+
+## CI 与加密产物
+
+- `.github/workflows/kernel-build.yml` 使用 `ubuntu-24.04-arm` + `owngoal-dev/xcodebuild-linux-action-arm64` 在无头 macOS 客体内构建 XNU，避免占用稀缺的 `macos-26` runner。
+- 含 Apple 预链接内核/镜像的产物**不会明文上传**：工作流使用仓库 secret `UNIXNU_ARTIFACT_KEY` 做 AES-256-CBC/PBKDF2 加密，只上传 `.tar.gz.enc`（保留 1 天）。本地密钥副本：`/home/yifeplayte/.config/unixnu-elish/artifact.key`（不入库）。
+- 解密示例见 `docs/EVIDENCE.md`。
