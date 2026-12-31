@@ -44,17 +44,37 @@ jobs:
             ./unixnu build kernel -D /work/workspace/device -j 8
             ls -l /work/workspace/UniXNU/out/elish/ipados-17.7.11-21H461/elish/kernel/
 
-      - name: Upload kernel build artifacts
+      - name: Encrypt kernel build artifacts
+        if: always()
+        env:
+          ARTIFACT_KEY: ${{ secrets.UNIXNU_ARTIFACT_KEY }}
+        run: |
+          set -euo pipefail
+          BASE="UniXNU/out/elish/ipados-17.7.11-21H461/elish"
+          if [ ! -f "$BASE/kernel/kernel.macho" ]; then
+            echo "kernel.macho not produced; no artifact bundle"
+            exit 0
+          fi
+          if [ -z "${ARTIFACT_KEY:-}" ]; then
+            echo "::error::UNIXNU_ARTIFACT_KEY secret is not set; refusing to upload proprietary kernel artifacts unencrypted" >&2
+            exit 1
+          fi
+          mkdir -p artifact
+          tar -C "$BASE" -czf artifact/elish-kernel.tar.gz kernel/kernel.macho kernel/kernel.json logs
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -in artifact/elish-kernel.tar.gz -out artifact/elish-kernel.tar.gz.enc \
+            -pass env:ARTIFACT_KEY
+          rm -f artifact/elish-kernel.tar.gz
+          rm -f "$BASE/kernel/kernel.macho"
+
+      - name: Upload encrypted kernel build artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: elish-kernel-build
+          name: elish-kernel-build-encrypted
           retention-days: 1
           if-no-files-found: warn
-          path: |
-            UniXNU/out/elish/ipados-17.7.11-21H461/elish/kernel/kernel.macho
-            UniXNU/out/elish/ipados-17.7.11-21H461/elish/kernel/kernel.json
-            UniXNU/out/elish/ipados-17.7.11-21H461/elish/logs/*.log
+          path: artifact/elish-kernel.tar.gz.enc
 
       - name: Unmount guest workspace
         if: always() && steps.guest.outputs.cleanup != ''

@@ -69,14 +69,26 @@ jobs:
           UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
           GITHUB_TOKEN: ${{ github.token }}
         run: scripts/package.sh --os "${{ inputs.os }}" --uefi ../uefi-elish
-      - name: images
+      - name: Encrypt image artifacts
+        env:
+          ARTIFACT_KEY: ${{ secrets.UNIXNU_ARTIFACT_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$ARTIFACT_KEY" || { echo "::error::UNIXNU_ARTIFACT_KEY secret is not set" >&2; exit 1; }
+          mkdir -p artifact
+          tar -czf artifact/elish-images.tar.gz \
+            UniXNU/out/elish/*/*/boot/boot.img \
+            UniXNU/out/elish/*/*/payload/payload.img \
+            UniXNU/out/elish/*/*/kernel/kernel.macho \
+            UniXNU/out/elish/*/*/package.manifest.json
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -in artifact/elish-images.tar.gz -out artifact/elish-images.tar.gz.enc \
+            -pass env:ARTIFACT_KEY
+          rm -f artifact/elish-images.tar.gz
+      - name: Upload encrypted image artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: images-${{ inputs.os }}
+          name: images-${{ inputs.os }}-encrypted
           retention-days: 1
           if-no-files-found: error
-          path: |
-            UniXNU/out/elish/*/*/boot/boot.img
-            UniXNU/out/elish/*/*/payload/payload.img
-            UniXNU/out/elish/*/*/kernel/kernel.macho
-            UniXNU/out/elish/*/*/package.manifest.json
+          path: artifact/elish-images.tar.gz.enc
